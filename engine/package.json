@@ -1,0 +1,12 @@
+{
+  "name": "course-motion-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "课程动效引擎：HTML + GSAP 逐帧确定性渲染",
+  "bin": { "cm": "./cli/cm.mjs" },
+  "dependencies": {
+    "gsap": "^3.13.0",
+    "puppeteer-core": "^25.0.0"
+  }
+}

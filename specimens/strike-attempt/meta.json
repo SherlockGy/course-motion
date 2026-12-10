@@ -1,0 +1,38 @@
+{
+  "id": "strike-attempt",
+  "kind": "specimen",
+  "title": "开始费力地做，被划掉",
+  "idea": "先让观众看到有人开始这么做（输入框里一个字一个字地打），念到否定词时整句划掉、收走；“不用这样”是演出来的，不是打叉图标",
+  "call": "Specimens.strikeAttempt(S, { typed, line, frame }, { text, at, strikeAt, zoom })",
+  "shapes": [
+    "对错判定",
+    "改造前后"
+  ],
+  "signals": [
+    "不用再",
+    "别再",
+    "很多人还在手动",
+    "其实不用",
+    "与其……不如"
+  ],
+  "carriers": [
+    "win",
+    "prompt"
+  ],
+  "needs": "一个打字的元素和它外面包着的一层（Props.win 的 'typed-text' 和 'typed'）；划线画在外层，打字不会清掉它",
+  "duration": "打字 1.5–2.5 秒 + 划掉 0.8 秒",
+  "fits": [
+    "否定一种费力的老做法，接着换成新做法",
+    "“不要手写”“不要逐条复制”这类劝阻"
+  ],
+  "not_fits": [
+    "否定的是一条结论或一个数字（用 S.strike 或 S.rewrite）",
+    "没有可以打字的地方"
+  ],
+  "from": "templates/chat-stage-relay B3",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标本试点首批，从已有模板拆出，待 J 审"
+}

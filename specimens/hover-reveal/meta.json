@@ -1,0 +1,39 @@
+{
+  "id": "hover-reveal",
+  "kind": "specimen",
+  "title": "悬停露出真相",
+  "idea": "光标移过去停住，目标变成悬停状态，旁边弹出平时看不到的真实内容，不对的那段刷红；表里不一是观众亲眼看到的",
+  "call": "Specimens.hoverReveal(S, { trigger, frame }, { html, at, revealAt, bad, badAt, leaveAt, zoom })",
+  "shapes": [
+    "揭示",
+    "操作演示",
+    "局部放大"
+  ],
+  "signals": [
+    "鼠标停在",
+    "悬停",
+    "显示的却是",
+    "点开才发现",
+    "实际上是"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "一个能悬停的东西（链接、来源、按钮、文件名）；要刷红的那段在 html 里用 {{名字:文字}} 标出",
+  "duration": "2–3 秒",
+  "fits": [
+    "链接显示的和真实网址不同",
+    "引用的来源其实不可靠",
+    "按钮、文件名背后藏着别的东西"
+  ],
+  "not_fits": [
+    "真相不需要操作就能看到（直接用 zoom-detail）",
+    "要演完整的点击流程（用 S.cursorTo + S.click 自己搭）"
+  ],
+  "from": "templates/mail-phishing-clues L03",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标本试点首批，从已有模板拆出，待 J 审"
+}

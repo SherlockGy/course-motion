@@ -1,0 +1,91 @@
+// 帧条与单帧：把若干时间点的画面拼成一张带时间和台词标注的图，给 agent 和用户看
+import fs from 'node:fs';
+import { launch, openProject, seek } from './browser.mjs';
+
+// 计算抽帧时间点：默认每句台词取“开始后 0.3 秒、中点、结束前 0.1 秒”，并补上场景边界
+export function defaultTimes(info, every) {
+  if (every) {
+    const ts = [];
+    for (let t = info.from ?? 0; t <= (info.to ?? info.duration) + 1e-6; t += every) ts.push(+t.toFixed(3));
+    return ts;
+  }
+  const ts = new Set([0.2]);
+  for (const b of info.beats) {
+    ts.add(+(b.start + 0.3).toFixed(2));
+    ts.add(+((b.start + b.end) / 2).toFixed(2));
+    ts.add(+(b.end - 0.1).toFixed(2));
+  }
+  ts.add(+(info.duration - 0.1).toFixed(2));
+  return [...ts].sort((a, b) => a - b);
+}
+
+export async function captureFrames(baseUrl, times, { width = 640 } = {}) {
+  const browser = await launch();
+  try {
+    const { page, info } = await openProject(browser, baseUrl);
+    const shots = [];
+    for (const t of times) {
+      await seek(page, t);
+      const buf = await page.screenshot({ type: 'jpeg', quality: 82 });
+      shots.push({ t, data: Buffer.from(buf).toString('base64') });
+    }
+    return { shots, info, browser };
+  } catch (e) {
+    await browser.close();
+    throw e;
+  }
+}
+
+/**
+ * 生成帧条 PNG。cols 列，每格宽 cellW。标注：时间、所在台词 id、台词前若干字、该时刻附近的音效标记
+ */
+export async function makeSheet(baseUrl, times, out, { cols = 4, cellW = 600, title = '' } = {}) {
+  const { shots, info, browser } = await captureFrames(baseUrl, times);
+  try {
+    const cellH = Math.round((cellW * 9) / 16);
+    const beatAt = (t) => info.beats.find((b) => t >= b.start - 0.15 && t < b.end + 0.3);
+    const cuesNear = (t) => info.cues.filter((c) => Math.abs(c.t - t) < 0.2).map((c) => c.type);
+    const cells = shots.map((s) => {
+      const b = beatAt(s.t);
+      const cues = cuesNear(s.t);
+      return `<div class="c"><img src="data:image/jpeg;base64,${s.data}"><div class="m"><b>${s.t.toFixed(2)}s</b>${b ? `<i>${b.id}</i><span>${escapeHtml(b.text.slice(0, 26))}</span>` : '<span class="n">（台词间隙）</span>'}${cues.length ? `<em>♪ ${cues.join(' ')}</em>` : ''}</div></div>`;
+    }).join('');
+    const html = `<!doctype html><meta charset="utf-8"><style>
+      body{margin:0;background:#1b2230;font-family:'PingFang SC','Noto Sans SC',sans-serif;color:#e8edf5}
+      h1{font-size:22px;font-weight:600;margin:18px 20px 6px}
+      .g{display:grid;grid-template-columns:repeat(${cols},${cellW}px);gap:14px;padding:14px 20px 20px}
+      .c img{width:${cellW}px;height:${cellH}px;display:block;border-radius:4px}
+      .m{font-size:15px;line-height:1.4;padding:6px 2px 0;display:flex;gap:8px;align-items:baseline;white-space:nowrap;overflow:hidden}
+      .m b{color:#fff}.m i{font-style:normal;color:#7fb6ff}.m span{color:#aab4c3;overflow:hidden;text-overflow:ellipsis}.m .n{color:#6b7686}
+      .m em{font-style:normal;color:#ffc36b;margin-left:auto}
+    </style><h1>${escapeHtml(title)}</h1><div class="g">${cells}</div>`;
+    const page = await browser.newPage();
+    const rows = Math.ceil(shots.length / cols);
+    const w = cols * cellW + (cols - 1) * 14 + 40;
+    const h = rows * (cellH + 34) + (rows - 1) * 14 + 34 + 60;
+    await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
+    await page.setContent(html);
+    await page.screenshot({ path: out, type: out.endsWith('.png') ? 'png' : 'jpeg', fullPage: true });
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function makeStill(baseUrl, t, out) {
+  const browser = await launch();
+  try {
+    const { page } = await openProject(browser, baseUrl);
+    await seek(page, t);
+    await page.screenshot({ path: out, type: out.endsWith('.png') ? 'png' : 'jpeg' });
+  } finally {
+    await browser.close();
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+export function ensureDir(p) {
+  fs.mkdirSync(p, { recursive: true });
+}

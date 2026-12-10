@@ -1,0 +1,531 @@
+/*
+ * 办公道具样式（只读共享，任务中需要改样式请复制到工程里覆盖）
+ * 原则：像真的物件，但比真实界面更干净；道具内部的小字放进 data-cm-ui，不要求观众逐字读
+ */
+
+/* ---------- 通用 ---------- */
+.p-card {
+  position: absolute;
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+}
+.p-icon { display: inline-flex; width: 1em; height: 1em; flex: none; }
+.p-icon svg { width: 100%; height: 100%; }
+
+/* ---------- 表格文件（客户名单、订单表等） ---------- */
+.p-sheet { width: 440px; }
+.p-sheet-head {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.p-sheet-head .p-icon { font-size: 34px; color: #1D9E5B; }
+.p-sheet-title { font-size: 32px; font-weight: 750; letter-spacing: 0.01em; }
+.p-sheet-file { margin-left: auto; font-size: 16px; color: var(--ink-4); font-family: var(--font-num); }
+.p-sheet-grid { padding: 6px 0 14px; font-size: 19px; }
+.p-sheet-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sheet-cols, 1fr 1.35fr 1.2fr);
+  gap: 10px;
+  padding: 0 24px;
+  height: 46px;
+  align-items: center;
+  color: var(--ink-2);
+}
+.p-sheet-row + .p-sheet-row { border-top: 1px solid var(--line-soft); }
+.p-sheet-row.is-head { color: var(--ink-4); font-size: 16px; font-weight: 600; height: 40px; }
+.p-sheet-row .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* 格子里的字不折行：折行会掉进下一行、压住别的字（列多时把表格放宽） */
+.p-sheet-row > span { white-space: nowrap; min-width: 0; }
+/* 选中高亮层：动画时从左向右铺开 */
+.p-sheet-row .sel {
+  position: absolute;
+  inset: 3px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  z-index: -1;
+}
+.p-sheet-grid .p-sheet-row { z-index: 0; }
+
+/* ---------- 浏览器窗口 + 对话界面 ---------- */
+.p-browser { display: flex; flex-direction: column; width: 560px; height: 540px; }
+.p-browser-bar {
+  height: 54px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 18px;
+  background: #EDF0F4;
+}
+.p-dots { display: flex; gap: 8px; }
+.p-dots i { width: 13px; height: 13px; border-radius: 50%; display: block; }
+.p-dots i:nth-child(1) { background: #FF5F57; }
+.p-dots i:nth-child(2) { background: #FEBC2E; }
+.p-dots i:nth-child(3) { background: #28C840; }
+.p-url {
+  flex: 1;
+  height: 34px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  font-size: 17px;
+  color: var(--ink-3);
+  font-family: var(--font-num);
+  position: relative;
+  overflow: hidden;
+}
+.p-url .p-icon { font-size: 15px; color: var(--ink-4); }
+.p-app-head {
+  height: 76px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line-soft);
+  position: relative;
+  overflow: hidden;
+}
+.p-app-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 24px;
+  flex: none;
+}
+.p-app-name { font-size: 28px; font-weight: 750; }
+.p-app-tool { margin-left: auto; font-size: 26px; color: var(--ink-3); display: flex; }
+.p-chat {
+  flex: 1;
+  position: relative;
+  background: #FAFBFC;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+.p-bubble {
+  max-width: 82%;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--accent);
+  color: #fff;
+  padding: 14px 18px;
+  font-size: 18px;
+  line-height: 1.55;
+  box-shadow: 0 6px 16px -8px rgba(14, 23, 38, 0.3);
+  transform-origin: 100% 100%;
+}
+.p-bubble .num { font-family: var(--font-num); }
+.p-input {
+  flex: none;
+  margin: 0 20px 20px;
+  height: 66px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 20px;
+  font-size: 19px;
+  color: var(--ink-2);
+}
+.p-input-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-input-text:empty::before { content: attr(data-placeholder); color: var(--ink-4); }
+.p-send {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex: none;
+}
+
+/* ---------- 服务器机柜 ---------- */
+.p-server { position: absolute; width: 250px; }
+.p-server-unit {
+  height: 62px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3A4458 0%, #2B3343 100%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  box-shadow: 0 10px 24px -12px rgba(14, 23, 38, 0.55);
+  position: relative;
+}
+.p-server-unit + .p-server-unit { margin-top: 10px; }
+.p-server-unit .led { width: 10px; height: 10px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 8px #4ADE80; }
+.p-server-unit .slot { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); margin-left: 12px; }
+.p-server.is-light .p-server-unit { background: linear-gradient(180deg, #FFFFFF 0%, #EEF3FA 100%); box-shadow: var(--shadow-1); }
+.p-server.is-light .p-server-unit .slot { background: var(--line-soft); }
+.p-server-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  margin-bottom: 20px;
+  font-size: 34px;
+  font-weight: 750;
+  color: var(--ink);
+}
+.p-server-label .p-icon { font-size: 34px; color: var(--ink-3); }
+
+/* ---------- 数据包（被复制、被发送的那份数据） ---------- */
+.p-packet {
+  position: absolute;
+  height: 68px;
+  padding: 0 24px 0 18px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(14, 23, 38, 0.08), 0 18px 36px -14px rgba(14, 23, 38, 0.38);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 28px;
+  font-weight: 750;
+  white-space: nowrap;
+  z-index: 30;
+}
+.p-packet .p-icon { font-size: 32px; color: #1D9E5B; }
+
+/* ---------- 区域与边界（公司网络、权限范围等） ---------- */
+.p-zone { position: absolute; }
+.p-zone-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 56px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent-soft) 85%, white) 0%, rgba(255, 255, 255, 0.55) 70%);
+}
+.p-zone > svg { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); overflow: visible; }
+.p-zone-label {
+  position: absolute;
+  left: 44px;
+  top: 34px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 38px;
+  font-weight: 800;
+  color: var(--accent-ink);
+}
+.p-zone-label .p-icon { font-size: 38px; }
+
+/* ---------- 光标 ---------- */
+.p-cursor {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  z-index: 60;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 4px rgba(14, 23, 38, 0.35));
+}
+.p-cursor svg { width: 100%; height: 100%; display: block; }
+.p-ripple {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  z-index: 59;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- 现场标注（结论写在物件旁边，不进标题栏） ---------- */
+.p-note {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 44px;
+  font-weight: 800;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+.p-note .p-icon { font-size: 46px; }
+.p-note.is-bad { color: var(--bad); }
+.p-note.is-good { color: var(--good); }
+.p-note.is-mute { color: var(--ink-3); font-weight: 700; }
+
+/* 对话气泡：助手回复（左侧，白底） */
+.p-bubble.is-bot {
+  align-self: flex-start;
+  border-radius: 18px 18px 18px 6px;
+  background: #FFFFFF;
+  color: var(--ink-2);
+  border: 1.5px solid var(--line-soft);
+  transform-origin: 0 100%;
+}
+/* 对话区内的状态提示（如“对话已删除”） */
+.p-chat-state {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 34px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+/* ---------- 文档（方案、报告、申请单） ---------- */
+/* 不裁切溢出：徽章、印章要能压在文档的角上 */
+.p-doc {
+  position: absolute;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--shadow-2);
+  padding-bottom: 30px;
+}
+.p-doc-head {
+  height: 92px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 34px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.p-doc-ic { display: flex; font-size: 34px; color: var(--accent); }
+.p-doc-title { font-size: 36px; font-weight: 750; letter-spacing: 0.01em; }
+.p-doc-tag {
+  margin-left: auto;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-3);
+  background: var(--bg-deep);
+  border-radius: 8px;
+  padding: 4px 12px;
+}
+/* 标签语气色（Props.doc 的 tagTone）：要观众留意这个标签时用 */
+.p-doc-tag.is-accent { color: var(--accent-ink); background: var(--accent-soft); }
+.p-doc-tag.is-good { color: #0A7A52; background: var(--good-soft); }
+.p-doc-tag.is-warn { color: #B85600; background: var(--warn-soft); }
+.p-doc-tag.is-bad { color: #C0271D; background: var(--bad-soft); }
+.p-doc-fields { padding: 12px 34px 4px; }
+.p-doc-field {
+  height: var(--row-h);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.p-doc-fic {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--ink-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  flex: none;
+}
+.p-doc-key { width: var(--key-w, 128px); flex: none; font-size: 24px; font-weight: 600; color: var(--ink-3); }
+.p-doc-val { display: inline-block; font-size: var(--val-fs, 34px); font-weight: 700; color: var(--ink); white-space: nowrap; }
+/* 分组小标题（结论、资料路径……） */
+.p-doc-group { margin-top: 10px; padding: 12px 0 2px; border-top: 1px solid var(--line-soft); font-size: 20px; font-weight: 700; letter-spacing: 0.06em; color: var(--ink-3); }
+.p-doc-fields > .p-doc-group:first-child { margin-top: 0; border-top: 0; }
+/* 还没填的模板内容：虚线框 + 灰字（不带底色，荧光笔标记能从底下透出来） */
+.p-doc-val .is-blank {
+  display: inline-block;
+  color: var(--ink-4);
+  font-weight: 600;
+  border: 2px dashed var(--line);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+.p-doc-lines { padding: 10px 34px 0; }
+.p-doc-lines i { display: block; height: 14px; border-radius: 7px; background: var(--line-soft); margin-top: 18px; }
+
+/* ---------- 提示词输入框 ---------- */
+.p-prompt {
+  position: absolute;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--shadow-2);
+  border: 2px solid var(--accent-soft);
+}
+.p-prompt-head {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 26px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line-soft);
+}
+.p-prompt-ic { display: flex; font-size: 22px; color: var(--accent); }
+.p-prompt-body { padding: 0 26px; }
+.p-prompt-req { min-height: 84px; display: flex; align-items: center; }
+.p-prompt-text { font-size: 34px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.p-prompt-text:empty::before { content: attr(data-placeholder); color: var(--ink-4); font-weight: 500; }
+/* 补充行：行与行之间用 margin，不用 gap，S.insert 撑开空位时才不会跳一下 */
+.p-prompt-line {
+  height: var(--row-h);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.p-prompt-lic {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex: none;
+}
+.p-prompt-key { width: 64px; flex: none; font-size: 22px; font-weight: 600; color: var(--ink-3); }
+.p-prompt-ltext { font-size: 32px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.p-prompt-foot { height: 80px; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; }
+.p-prompt-send {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+}
+
+/* ---------- 邮件（邮箱里打开的一封信） ---------- */
+/* 不裁切溢出：印章、徽章要能压在邮件的角上 */
+.p-mail {
+  position: absolute;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--shadow-2);
+  padding-bottom: 30px;
+}
+.p-mail-bar {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  padding: 0 24px 0 32px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 20px;
+  color: var(--ink-3);
+}
+.p-mail-folder { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.p-mail-folder .p-icon { font-size: 22px; color: var(--accent); }
+.p-mail-btns { margin-left: auto; display: flex; gap: 10px; }
+.p-mail-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.p-mail-btn .p-icon { font-size: 20px; }
+.p-mail-btn.is-warn { background: var(--warn-soft); color: #B85600; }
+.p-mail-btn.is-bad { background: var(--bad-soft); color: var(--bad); }
+.p-mail-subject { padding: 30px 40px 4px; font-size: 40px; font-weight: 750; letter-spacing: 0.01em; color: var(--ink); }
+.p-mail-sender {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 40px 22px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.p-mail-avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+}
+.p-mail-who { display: flex; flex-direction: column; gap: 6px; }
+.p-mail-from { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+.p-mail-name { font-size: 26px; font-weight: 700; color: var(--ink); }
+.p-mail-addr { font-size: 24px; color: var(--ink-3); font-family: var(--font-num); }
+.p-mail-meta { font-size: 20px; color: var(--ink-4); }
+.p-mail-body { padding: 26px 40px 0; font-size: 24px; line-height: 1.65; color: var(--ink-2); }
+.p-mail-body p { margin: 0 0 12px; }
+.p-mail-body p:last-child { margin-bottom: 0; }
+.p-mail-link { color: var(--accent); text-decoration: underline; text-underline-offset: 6px; font-family: var(--font-num); }
+.p-mail-sign { color: var(--ink-3); }
+.p-mail-foot { margin: 0 40px; padding-top: 16px; border-top: 1px solid var(--line-soft); font-size: 20px; color: var(--ink-4); }
+
+/* ---------- 对话窗口（内部 AI 助手里的一个会话） ---------- */
+/* 不裁切溢出：徽章、印章要能压在窗口的角上；对话区自己裁切 */
+.p-win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--shadow-2);
+}
+.p-win-head { flex: none; height: 78px; display: flex; align-items: center; gap: 12px; padding: 0 26px; border-bottom: 1px solid var(--line-soft); }
+.p-win-ic { display: flex; font-size: 28px; color: var(--accent); }
+.p-win-title { font-size: 30px; font-weight: 750; white-space: nowrap; }
+.p-win-tag { font-size: 18px; font-weight: 600; color: var(--accent-ink); background: var(--accent-soft); border-radius: 8px; padding: 3px 10px; white-space: nowrap; }
+/* 量表一出现就是这一拍的结论，量表名要读得清：两个窗口并排的全景（1.0 倍）下也有 28px */
+.p-win-meter { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 28px; font-weight: 650; color: var(--ink-2); white-space: nowrap; }
+.p-win-meter .cm-gauge { width: 200px; height: 16px; border-radius: 8px; }
+.p-win-pins { flex: none; display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 22px; border-bottom: 1px solid var(--line-soft); background: #FAFBFC; }
+/* 裁切用 clip 而不是 hidden：hidden 会让它变成滚动容器，浏览器就不让底部对齐的内容从顶上溢出，
+   消息会从底下被切掉、新消息悬在半空 */
+.p-win-msgs {
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 22px;
+  background: #FAFBFC;
+}
+/* 不收缩：S.insert 给消息加了 overflow:hidden，可收缩的话放不下时新消息会被压扁；放不下的旧消息应从顶上出去 */
+.p-wmsg { flex: none; max-width: 86%; display: flex; flex-direction: column; gap: 8px; padding: 11px 16px; font-size: 22px; line-height: 1.5; }
+.p-wmsg.is-user { align-self: flex-end; background: var(--accent-soft); color: var(--ink); border-radius: 16px 16px 6px 16px; }
+.p-wmsg.is-ai { align-self: flex-start; background: #FFFFFF; color: var(--ink-2); border: 1.5px solid var(--line-soft); border-radius: 16px 16px 16px 6px; }
+.p-wmsg-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.p-file { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 10px; background: #FFFFFF; border: 1.5px solid var(--line); font-size: 19px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.p-file .p-icon { font-size: 20px; color: var(--accent); }
+.p-win-input { flex: none; margin: 14px 20px 18px; height: 60px; border-radius: 16px; border: 1.5px solid var(--line); background: #FFFFFF; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 18px; font-size: 20px; color: var(--ink-2); }
+.p-win-typed { display: inline-block; max-width: calc(100% - 64px); white-space: nowrap; overflow: hidden; }
+.p-win-typed-text:empty::before { content: attr(data-placeholder); color: var(--ink-4); }
+.p-win-send { margin-left: auto; width: 42px; height: 42px; flex: none; border-radius: 12px; background: var(--accent); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 22px; }

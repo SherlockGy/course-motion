@@ -1,0 +1,15 @@
+#!/bin/sh
+# 课程动效命令行入口。任何 shell 里都能直接调用，不用拼 "node 路径"：
+#   "$CMROOT/bin/cm" check 工程目录
+# 或者把这个目录加进 PATH 后直接用 cm：
+#   export PATH="$CMROOT/bin:$PATH"
+# 通过软链接调用时先找到真实位置，再定位引擎
+self="$0"
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in
+    /*) self="$link" ;;
+    *) self="$(dirname "$self")/$link" ;;
+  esac
+done
+exec node "$(cd "$(dirname "$self")" && pwd)/../engine/cli/cm.mjs" "$@"

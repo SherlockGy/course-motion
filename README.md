@@ -1,0 +1,53 @@
+# course-motion
+
+企业微课里的代码动效视频引擎和动效库。画面用 HTML/DOM + GSAP 写，引擎逐帧确定性渲染成 1080p60 视频，配上音效和铺底音乐。
+
+目标是让能力一般的 agent 也能做出“跟着台词走”的动效，而不是会动的 PPT。
+
+> 开发中，接口和目录随时会变。
+
+## 目录
+
+| 目录 | 内容 |
+|---|---|
+| `engine/` | 引擎：命令行 `cli/`、运行时 `runtime/`、字体、音效 |
+| `props/` | 道具：邮件、表格、对话窗口、区域边界等常见界面物件 |
+| `specimens/` | 动效标本：每个是一个可调用的动效亮点，带示范工程、样片和关键帧 |
+| `templates/` | 组合示例：整段台词的完整工程 |
+| `docs/` | 动效库用法、视觉底线 |
+| `bin/` | 命令入口 `cm` |
+
+## 准备
+
+- Node.js
+- Chrome 或 Edge（找不到时用环境变量 `CM_CHROME` 指定路径）
+- ffmpeg
+
+```sh
+cd engine && npm install
+```
+
+## 常用命令
+
+```sh
+bin/cm lib --q 压缩                    # 按台词关键词查动效库
+bin/cm lib press-compress              # 看一项的详情和调用写法
+bin/cm new my-proj --from lock-frame   # 从示范复制出新工程
+bin/cm preview my-proj                 # 浏览器里拖时间轴预览
+bin/cm check my-proj                   # 机检：字号、出画、压字、长时间静止等
+bin/cm render my-proj                  # 渲染到 my-proj/out/
+```
+
+不带参数运行 `bin/cm` 可以看到全部命令。
+
+## 文档
+
+- [动效库用法](docs/动效库用法.md)
+- [视觉底线与系列风格（草案）](docs/视觉底线与系列风格-草案.md)
+
+## 第三方素材
+
+- 字体：Noto Sans SC、Inter，均为 SIL Open Font License 1.1，授权文本在 `engine/fonts/`
+- 图标：Lucide，授权文本在 `engine/runtime/icons/LICENSE-lucide.txt`
+- 音效和铺底音乐：由 `engine/sfx/synth.py` 合成，没有外部来源
+- GSAP：通过 npm 安装，不随仓库分发

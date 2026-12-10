@@ -1,0 +1,37 @@
+{
+  "id": "zoom-detail",
+  "kind": "specimen",
+  "title": "推近圈出一个细节",
+  "idea": "台词还在铺垫时镜头就慢慢凑过去，念到指向词时正好到位；先圈出来，再刷红、字变红",
+  "call": "Specimens.zoomDetail(S, { target, frame }, { at, arriveAt, circleAt, markAt, scale, until })",
+  "shapes": [
+    "局部放大",
+    "对错判定"
+  ],
+  "signals": [
+    "注意看",
+    "仔细看",
+    "问题出在",
+    "……被换成了",
+    "有一位/一个字不一样"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "那一小段在道具文字里用 {{名字:文字}} 标出来（Props.doc / mail / win 的文字都支持）",
+  "duration": "2–4 秒",
+  "fits": [
+    "在单据、邮件、对话、网址里找出一个字符、一个数字、一个域名",
+    "细节很小，不推近看不清"
+  ],
+  "not_fits": [
+    "问题是一整段内容，不是一个小细节（直接刷底色即可）",
+    "要同时看好几处（先逐处指出，再用 verdict-veil 收束）"
+  ],
+  "from": "templates/mail-phishing-clues L02",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标本试点首批，从已有模板拆出，待 J 审"
+}

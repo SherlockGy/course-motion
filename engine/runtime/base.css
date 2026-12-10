@@ -1,0 +1,355 @@
+/*
+ * 课程动效引擎 · 基础样式与设计令牌
+ * 只放全系列共享的底线：字体、字号阶梯、语义色、画幅与安全区。
+ * 每门课的个性通过 data-theme 切换主题色，或在项目 style.css 里覆盖 --accent 系列变量。
+ */
+
+/* ---------- 字体：开源可随 skill 分发（Noto Sans SC / Inter，均为 OFL） ---------- */
+@font-face {
+  font-family: 'CM Inter';
+  src: url('../fonts/Inter-VF.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: block;
+}
+@font-face {
+  font-family: 'CM Sans SC';
+  src: url('../fonts/NotoSansSC-VF.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: block;
+}
+
+:root {
+  /* 画幅 */
+  --cm-w: 1920px;
+  --cm-h: 1080px;
+
+  /* 中性色：暖一点的浅底，避免纯白刺眼和冷灰发闷 */
+  --bg: #F4F6F9;
+  --bg-deep: #E9EDF3;
+  --surface: #FFFFFF;
+  --ink: #0E1726;
+  --ink-2: #364152;
+  --ink-3: #6B7686;
+  --ink-4: #A3ADBB;
+  --line: #D5DCE5;
+  --line-soft: #E6EBF1;
+
+  /* 主题色（默认“晴空蓝”，明亮、不偏墨水蓝） */
+  --accent: #1E7BFF;
+  --accent-2: #12B5F5;
+  --accent-soft: #E3EEFF;
+  --accent-ink: #0B4FC2;
+
+  /* 语义色：全系列含义固定，不随主题变化 */
+  --good: #10B57A;
+  --good-soft: #DDF6EC;
+  --bad: #F0453A;
+  --bad-soft: #FDE4E2;
+  --warn: #FF8A1F;
+  --warn-soft: #FFEBD8;
+
+  /* 字号阶梯：同一画面最多用 3 档 */
+  --fs-hero: 132px;
+  --fs-title: 88px;
+  --fs-h2: 60px;
+  --fs-body: 42px;
+  --fs-label: 32px;
+  --fs-ui: 20px;   /* 仅限道具内部（界面复刻），观众不需要逐字读 */
+
+  --font: 'CM Inter', 'CM Sans SC', 'PingFang SC', sans-serif;
+  --font-num: 'CM Inter', sans-serif;
+
+  /* 圆角与阴影 */
+  --r-s: 14px;
+  --r-m: 24px;
+  --r-l: 40px;
+  --shadow-1: 0 2px 6px rgba(14, 23, 38, 0.06), 0 12px 28px -10px rgba(14, 23, 38, 0.16);
+  --shadow-2: 0 4px 10px rgba(14, 23, 38, 0.06), 0 30px 60px -18px rgba(14, 23, 38, 0.24);
+
+  /* 安全区：主体在 90% 动作安全框内；字幕占底部带 */
+  --safe-x: 96px;
+  --safe-y: 54px;
+  --sub-band: 150px;
+}
+
+/* 主题预设：各课可选，也可在项目里自定义 */
+[data-theme='coral'] {
+  --accent: #FF5B3A;
+  --accent-2: #FF9A3D;
+  --accent-soft: #FFE6DE;
+  --accent-ink: #C23A1D;
+}
+[data-theme='mint'] {
+  --accent: #0DB88E;
+  --accent-2: #3DD6C1;
+  --accent-soft: #DCF7EF;
+  --accent-ink: #067A5E;
+}
+[data-theme='violet'] {
+  --accent: #6A5BFF;
+  --accent-2: #3FA2FF;
+  --accent-soft: #E9E6FF;
+  --accent-ink: #4636D6;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: var(--cm-w);
+  height: var(--cm-h);
+  overflow: hidden;
+  background: var(--bg);
+  font-family: var(--font);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  font-feature-settings: 'tnum' 0;
+}
+
+#cm-frame {
+  position: relative;
+  width: var(--cm-w);
+  height: var(--cm-h);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* 背景：一层大尺度柔光，给空间感但不放任何无语义图形 */
+#cm-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1200px 760px at 50% 38%, #FFFFFF 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
+}
+#cm-bg .cm-glow {
+  position: absolute;
+  width: 1400px;
+  height: 1400px;
+  border-radius: 50%;
+  left: 260px;
+  top: -420px;
+  background: radial-gradient(circle, var(--accent-soft) 0%, rgba(255, 255, 255, 0) 62%);
+  opacity: 0.9;
+}
+
+#cm-scenes { position: absolute; inset: 0; }
+
+.cm-scene {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+/* 镜头层：推拉摇移都作用在这一层，场景内容放在里面 */
+.cm-camera {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
+/* 字幕：固定在底部字幕带，统一样式 */
+#cm-subs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 44px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+#cm-subs .cm-sub {
+  max-width: 1500px;
+  padding: 10px 28px;
+  border-radius: 14px;
+  background: rgba(14, 23, 38, 0.72);
+  color: #FFFFFF;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ---------- 通用原子 ---------- */
+.cm-abs { position: absolute; }
+.cm-center { display: flex; align-items: center; justify-content: center; }
+
+/* 文本角色：用 data-cm-text 声明，供自检识别“观众需要读的字” */
+[data-cm-text] { white-space: nowrap; }
+.cm-t-hero { font-size: var(--fs-hero); font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+.cm-t-title { font-size: var(--fs-title); font-weight: 800; letter-spacing: -0.015em; line-height: 1.1; }
+.cm-t-h2 { font-size: var(--fs-h2); font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
+.cm-t-body { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.cm-t-label { font-size: var(--fs-label); font-weight: 600; line-height: 1.3; color: var(--ink-2); }
+.cm-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* 遮罩显字用的外框 */
+.cm-mask { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.08em; }
+.cm-mask > .cm-mask-in { display: inline-block; will-change: transform; }
+
+/* SVG 覆盖层（连线、引线、边界） */
+.cm-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+
+/* 图标 */
+.cm-icon { display: inline-block; width: 1em; height: 1em; }
+.cm-icon svg { width: 100%; height: 100%; display: block; }
+
+/* ---------- 呈现动作用到的小部件（kit.js 生成，作者一般不用直接写） ---------- */
+/* 荧光笔标记：画在元素自己的背景上（不插子元素，打字、占位提示都不受影响），从左往右刷开。
+   --mk 刷开的比例 0–1，--mk-o 不透明度，--mk-c 颜色；由 S.mark 控制 */
+.cm-fx {
+  --mk: 0;
+  --mk-o: 1;
+  --mk-c: var(--warn-soft);
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--mk-c) calc(var(--mk-o) * 100%), transparent),
+    color-mix(in srgb, var(--mk-c) calc(var(--mk-o) * 100%), transparent));
+  background-repeat: no-repeat;
+  background-size: calc(var(--mk) * 100%) 86%;
+  background-position: 0 70%;
+  border-radius: 0.18em;
+}
+
+/* 划掉：一道线从左往右划过 */
+.cm-strike {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  top: 50%;
+  height: 0.09em;
+  min-height: 3px;
+  margin-top: -0.045em;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+/* 原地改写：旧内容和新内容叠在同一格里，宽度取两者较大的，改写时周围不跳 */
+.cm-rw { display: inline-grid; vertical-align: middle; }
+.cm-rw > .cm-rw-old, .cm-rw > .cm-rw-new { grid-area: 1 / 1; justify-self: start; align-self: center; white-space: nowrap; }
+.cm-rw > .cm-rw-old { position: relative; }
+
+/* 印章：描边 + 半透明底，颜色随语义 */
+.cm-stamp {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 20px;
+  border: 5px solid currentColor;
+  border-radius: 14px;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.72);
+  pointer-events: none;
+}
+.cm-stamp .p-icon { font-size: 34px; }
+
+/* 徽章：实心胶囊，不旋转 */
+.cm-badge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 22px 8px 16px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 750;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px -6px rgba(14, 23, 38, 0.35);
+  pointer-events: none;
+}
+.cm-badge .p-icon { font-size: 30px; }
+
+.cm-stamp.is-bad, .cm-strike.is-bad { color: var(--bad); }
+.cm-stamp.is-warn, .cm-strike.is-warn { color: var(--warn); }
+.cm-stamp.is-good, .cm-strike.is-good { color: var(--good); }
+.cm-stamp.is-mute, .cm-strike.is-mute { color: var(--ink-3); }
+.cm-badge.is-good { background: var(--good); }
+.cm-badge.is-bad { background: var(--bad); }
+.cm-badge.is-warn { background: var(--warn); }
+.cm-badge.is-accent { background: var(--accent); }
+
+/* 连线（S.connect 生成）：颜色走 currentColor，由 tone 设成 var(--accent) / var(--good) 等 */
+.cm-link .cm-link-line { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.cm-link .cm-link-dot { fill: var(--surface); stroke: currentColor; }
+.cm-link .cm-link-head { fill: currentColor; stroke: currentColor; stroke-linejoin: round; }
+
+/* 圈出（S.circle）：手画的椭圆，颜色由 tone 设成 var(--bad) 等 */
+.cm-circle path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 提示气泡（S.tip）：白底细边框，尖角是 svg，底边压住气泡边框 */
+.cm-tip {
+  position: absolute;
+  z-index: 45;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-2);
+  padding: 12px 22px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cm-tip[data-cm-ui] { font-size: 26px; }
+.cm-tip-ptr { position: absolute; display: block; overflow: visible; }
+.cm-tip-ptr path { fill: var(--surface); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.cm-tip.is-bad { border-color: var(--bad); }
+.cm-tip.is-bad .cm-tip-ptr path { stroke: var(--bad); }
+.cm-tip.is-good { border-color: var(--good); }
+.cm-tip.is-good .cm-tip-ptr path { stroke: var(--good); }
+.cm-tip.is-accent { border-color: var(--accent); }
+.cm-tip.is-accent .cm-tip-ptr path { stroke: var(--accent); }
+.cm-tip-ico { display: inline-block; width: 1em; height: 1em; margin-right: 8px; vertical-align: -0.14em; }
+.cm-tip-ico svg { display: block; width: 100%; height: 100%; }
+.cm-tip.is-bad .cm-tip-ico { color: var(--bad); }
+.cm-tip.is-good .cm-tip-ico { color: var(--good); }
+.cm-tip.is-accent .cm-tip-ico { color: var(--accent); }
+
+/* ---------- 量表（S.gauge 填充） ---------- */
+.cm-gauge { position: relative; display: inline-block; height: 12px; border-radius: 6px; background: var(--line-soft); overflow: hidden; vertical-align: middle; }
+.cm-gauge > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit; background: var(--accent); }
+.cm-gauge.is-good > i { background: var(--good); }
+.cm-gauge.is-warn > i { background: var(--warn); }
+.cm-gauge.is-bad > i { background: var(--bad); }
+
+/* ---------- 搬运卡片（S.carry） ---------- */
+.cm-carry {
+  position: absolute;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.28em 0.7em;
+  border-radius: 0.5em;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow-2);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cm-carry .p-icon { color: var(--accent); }
+.cm-carry.is-good { border-color: var(--good); }
+.cm-carry.is-good .p-icon { color: var(--good); }
+.cm-carry.is-warn { border-color: var(--warn); }
+.cm-carry.is-warn .p-icon { color: var(--warn); }
+
+/* ---------- 扫读光带（S.scan） ---------- */
+.cm-scan { position: absolute; z-index: 46; pointer-events: none; border-radius: 10px; border-bottom: 3px solid var(--accent); background: linear-gradient(180deg, rgba(30, 123, 255, 0) 0%, rgba(30, 123, 255, 0.14) 100%); }
+.cm-scan.is-good { border-bottom-color: var(--good); background: linear-gradient(180deg, rgba(16, 181, 122, 0) 0%, rgba(16, 181, 122, 0.14) 100%); }

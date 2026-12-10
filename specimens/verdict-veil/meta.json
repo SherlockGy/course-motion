@@ -1,0 +1,37 @@
+{
+  "id": "verdict-veil",
+  "kind": "specimen",
+  "title": "只留关键几处，下判定",
+  "idea": "前面逐处指出的问题，收束时其余蒙上白纱，只留这几处清楚；然后在空白处盖上判定章；最后一眼是“证据 + 结论”",
+  "call": "Specimens.verdictVeil(S, { keep, owner }, { at, stampAt, text, tone })",
+  "shapes": [
+    "对错判定",
+    "收束"
+  ],
+  "signals": [
+    "这几处",
+    "这两处……就是",
+    "所以",
+    "一定会被",
+    "这就是"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "前面已经指出过的几处（行或一小段）和它们所在的整件东西",
+  "duration": "1.5–2.5 秒",
+  "fits": [
+    "找错之后下结论（钓鱼邮件、会被退回、不合规）",
+    "几条证据收拢到一个判断"
+  ],
+  "not_fits": [
+    "只有一处问题（直接在它旁边盖章或刷红）",
+    "结论是“正确、通过”（用 S.badge 徽章，不用判定章）"
+  ],
+  "from": "templates/mail-phishing-clues L04",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标本试点首批，从已有模板拆出，待 J 审"
+}

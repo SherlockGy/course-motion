@@ -1,0 +1,7 @@
+/* 本工程的样式覆盖：改主题色、微调道具，不要去改 skill 里的共享样式 */
+:root {
+  /* 例：换成珊瑚色主题
+  --accent: #FF5B3A; --accent-soft: #FFE6DE; --accent-ink: #C23A1D;
+  */
+}
+

@@ -1,0 +1,36 @@
+{
+  "id": "lock-frame",
+  "kind": "specimen",
+  "title": "锁在框里，外面的够不到",
+  "idea": "镜头拉远，一圈框从外面收紧，咔一声咬死在目标外沿，顶上亮出锁标签；框外的东西念到哪个，哪个就往里冲、撞在框上弹回、变灰、下方出现“✕ 进不去”。限制是撞出来的，不是写出来的",
+  "call": "Specimens.lockFrame(S, { target, outside }, { at, lockAt, label, tryAt, reasons, tone })",
+  "shapes": [
+    "边界：拦住 / 打通"
+  ],
+  "signals": [
+    "只能",
+    "始终在……里",
+    "关在",
+    "……都打不开 / 进不去 / 够不到 / 碰不到",
+    "权限只到"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "target 是画面上的一件东西（窗口、页面、工具）；outside 摆在它左右或上下，和它之间留出冲的距离，每个下方留约 60px 放红字",
+  "duration": "锁框 1–2 秒 + 每个够不到的东西 0.8 秒",
+  "fits": [
+    "某个账号、工具、模型只能在一个范围里活动，外面的系统都碰不到",
+    "强调“出不去”“拿不到”：限制本身是这一句的重点"
+  ],
+  "not_fits": [
+    "要讲数据从哪条路被拦下（用 hitAndBounce 或边界类组合示例，演一条通路）",
+    "框外的东西多于 6 个（画面放不下，改成一张“够不到的清单”）"
+  ],
+  "from": "12-08 审选标杆 A-01（锁框）+ S-01（锁框咬合音），按“演出够不到”重做",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标杆迁移第一批（Claude 自主决定），待 J 审"
+}

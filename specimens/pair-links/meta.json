@@ -1,0 +1,38 @@
+{
+  "id": "pair-links",
+  "kind": "specimen",
+  "title": "两边逐行连上",
+  "idea": "两件东西并排，左边每一行和右边对应的一行一对一对连上，连上的两行同时刷底色；“这一条对应那一条”不用写字，线就是说明",
+  "call": "Specimens.pairLinks(S, { left, right, leftRows, rightRows, dim }, { at, stagger, tone, route })",
+  "shapes": [
+    "对应关系",
+    "两者对比"
+  ],
+  "signals": [
+    "一一对应",
+    "一条对一条",
+    "每一条都能找到",
+    "对得上",
+    "分别对应"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "并排的两件东西，两边对应的行；行同高时画直线最清楚",
+  "duration": "1–2 秒（每条间隔 0.15–0.35 秒）",
+  "fits": [
+    "要求 ↔ 条款、背景 ↔ 输出字段、问题 ↔ 答案",
+    "收束时说明“补进去的每一样都起了作用”",
+    "逐条核对：对上的行用绿线，对不上的那一行用红线（tone 按行给数组）"
+  ],
+  "not_fits": [
+    "只有一对（直接 S.connect）",
+    "要表达流向、先后（用 ends: ['none','arrow'] 或 S.carry）"
+  ],
+  "from": "templates/prompt-add-context L05",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标本试点首批，从已有模板拆出，待 J 审"
+}

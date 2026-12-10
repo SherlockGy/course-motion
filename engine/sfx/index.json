@@ -1,0 +1,145 @@
+{
+  "说明": "语义名 → 文件。替换音效时只改这里的文件，不改代码。gain_db 为默认响度。",
+  "sfx": {
+    "click": {
+      "files": [
+        "click-1.wav",
+        "click-2.wav"
+      ],
+      "gain_db": -16,
+      "desc": "界面点击：短促明亮的“嗒”"
+    },
+    "tap": {
+      "files": [
+        "tap-1.wav"
+      ],
+      "gain_db": -18,
+      "desc": "较柔的选中声"
+    },
+    "type": {
+      "files": [
+        "type-1.wav",
+        "type-2.wav",
+        "type-3.wav"
+      ],
+      "gain_db": -24,
+      "desc": "键盘敲击（S.type 打字时自动按节奏打）"
+    },
+    "pop": {
+      "files": [
+        "pop-1.wav",
+        "pop-2.wav"
+      ],
+      "gain_db": -17,
+      "desc": "元素出现：上扬的“啵”"
+    },
+    "whoosh": {
+      "files": [
+        "whoosh-1.wav",
+        "whoosh-2.wav"
+      ],
+      "gain_db": -18,
+      "desc": "呼啸：镜头推拉、物件飞行"
+    },
+    "whoosh-short": {
+      "files": [
+        "whoosh-short-1.wav"
+      ],
+      "gain_db": -20,
+      "desc": "短呼啸：近距离的快速飞行"
+    },
+    "riser": {
+      "files": [
+        "riser-1.wav"
+      ],
+      "gain_db": -20,
+      "desc": "蓄势上扬：重要结论出现前"
+    },
+    "thud": {
+      "files": [
+        "thud-1.wav",
+        "thud-2.wav"
+      ],
+      "gain_db": -13,
+      "desc": "落地、压下：低频的“咚”"
+    },
+    "block": {
+      "files": [
+        "block-1.wav"
+      ],
+      "gain_db": -12,
+      "desc": "拦住：比 thud 更硬的“咔嗒 + 咚”"
+    },
+    "deny": {
+      "files": [
+        "deny-1.wav"
+      ],
+      "gain_db": -16,
+      "desc": "否定、错误：两声下行短音，柔和不刺耳"
+    },
+    "success": {
+      "files": [
+        "success-1.wav"
+      ],
+      "gain_db": -15,
+      "desc": "肯定、打通：上行两音的清亮提示"
+    },
+    "ding": {
+      "files": [
+        "ding-1.wav"
+      ],
+      "gain_db": -16,
+      "desc": "提示、强调：单声清亮的“叮”"
+    },
+    "tick": {
+      "files": [
+        "tick-1.wav"
+      ],
+      "gain_db": -26,
+      "desc": "计数跳动的细小“嘀”"
+    },
+    "snap": {
+      "files": [
+        "snap-1.wav"
+      ],
+      "gain_db": -15,
+      "desc": "吸附到位：短促的“咔”"
+    },
+    "shimmer": {
+      "files": [
+        "shimmer-1.wav"
+      ],
+      "gain_db": -22,
+      "desc": "高光、揭示：柔和的高频闪光"
+    },
+    "paper": {
+      "files": [
+        "paper-1.wav"
+      ],
+      "gain_db": -22,
+      "desc": "纸张、卡片滑动"
+    },
+    "connect": {
+      "files": [
+        "connect-1.wav"
+      ],
+      "gain_db": -15,
+      "desc": "接通：两音上行的柔和拨弦"
+    },
+    "drop": {
+      "files": [
+        "drop-1.wav"
+      ],
+      "gain_db": -16,
+      "desc": "结论落定：很轻的低频“嗡”"
+    }
+  },
+  "bgm": {
+    "bed-bright": {
+      "file": "bgm/bed-bright.wav",
+      "gain_db": -22,
+      "loop": true,
+      "desc": "明亮、安静、可循环的铺底"
+    }
+  }
+}

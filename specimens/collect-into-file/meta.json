@@ -1,0 +1,38 @@
+{
+  "id": "collect-into-file",
+  "kind": "specimen",
+  "title": "摘出要点，装进一份文件",
+  "idea": "要点先在原处刷绿，文件从文件图标里长出来，要点一条条飞进文件里对应的行，扫一遍、盖“已确认”，需要时再收回图标；文件里每一句从哪来一目了然",
+  "call": "Specimens.collectIntoFile(S, { sources, file, slots, from }, { markAt, openAt, confirm, closeAt })",
+  "shapes": [
+    "流动传递",
+    "汇总"
+  ],
+  "signals": [
+    "摘出来",
+    "整理成",
+    "汇总到",
+    "交接文件",
+    "要紧的只有这几条",
+    "带到下一步"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "原处的几句（用 {{名字:文字}} 标出）、一份接收的文件（通常 Props.doc，行内容从 sources[i].textContent 取）、可选的文件图标",
+  "duration": "4–6 秒（刷绿、展开、飞入、扫读确认）",
+  "fits": [
+    "从对话、会议记录、邮件里摘出几条写进清单或交接文件",
+    "把几处的值汇总到一张表"
+  ],
+  "not_fits": [
+    "只搬一样东西（直接用 S.carry）",
+    "东西是被挪走而不是复制（S.carry 是复制，来源留在原处）"
+  ],
+  "from": "templates/chat-stage-relay B4–B5",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标本试点首批，从已有模板拆出，待 J 审"
+}

@@ -1,0 +1,9 @@
+# 依赖：在 engine/ 下 npm install 生成
+node_modules/
+
+# 渲染产物：成片、帧条、分段缓存
+out/
+.render-*/
+
+# 系统文件
+.DS_Store

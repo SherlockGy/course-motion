@@ -1,0 +1,37 @@
+{
+  "id": "press-compress",
+  "kind": "specimen",
+  "title": "压板压下来，压扁一层、压碎一条",
+  "idea": "容器快满了，压板顺着两根液压杆从顶上落下，咚一声碰到最上面那条，再缓慢沉重地把整摞压扁、字压糊；压到底，关键的那一条裂开、标“已失效”，旧的几条合成一条摘要。“压缩会丢东西”是压出来的",
+  "call": "Specimens.pressCompress(S, { box, items, lose, fold }, { at, label, loseAt, loseText, focus, focusAt, summary, foldAt, ratio })",
+  "shapes": [
+    "改造前后",
+    "揭示"
+  ],
+  "signals": [
+    "压缩",
+    "满了",
+    "腾出空间",
+    "只剩一行概要 / 摘要",
+    "……也被压没了 / 看不清了 / 丢了"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "box 是一块有边界的区域，items 一条条摞在它底部（从上到下传），上方留 90–150px 给压板（留多了压之前上半截是空的）。压碎前标本默认推近压扁的那一摞（focus），你自己管镜头时传 focus: null。道具库里没有这种容器：示范的面板是几行样式（demo/style.css 的 .demo-drive），要用就复制到你的工程",
+  "duration": "落下 0.45 秒 + 压扁 1.2 秒 + 压碎 / 合并各 0.6 秒",
+  "fits": [
+    "容量、篇幅、预算有上限，一压缩就丢细节：对话记录被压成摘要、存储空间自动压缩、清单被删减",
+    "要让观众看见“丢的正好是要紧的那条”"
+  ],
+  "not_fits": [
+    "压缩以后还要逐条读里面的内容（压扁的字会淡掉，不给人读）",
+    "只是东西变少、没有“被压”的过程（用 S.vanish 或改造前后对照）"
+  ],
+  "from": "12-08 审选标杆 M-05（液压压缩：压缩机的想法好、碎裂效果还行，原片演示不完整），补全了压碎和合成摘要",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标杆迁移第一批（Claude 自主决定），待 J 审"
+}

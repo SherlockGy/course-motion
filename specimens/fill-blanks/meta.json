@@ -1,0 +1,37 @@
+{
+  "id": "fill-blanks",
+  "kind": "specimen",
+  "title": "空位点名，再原地填满",
+  "idea": "先念到哪一样哪个空位亮橙（缺的就是这几样），补上后同一位置原地改写成真值，“还不能用”的章换成完成徽章；前后对比在同一个地方",
+  "call": "Specimens.fillBlanks(S, { slots, owner }, { pointAt, values, fillAt, stamp, badge })",
+  "shapes": [
+    "改造前后",
+    "组装"
+  ],
+  "signals": [
+    "只说了……结果",
+    "……都是空的",
+    "缺了……",
+    "补上……就",
+    "加上……马上"
+  ],
+  "carriers": [
+    "any"
+  ],
+  "needs": "几个要改写的值元素；用 Props.doc 时把字段写成 blank: true，点名会刷在模板文字上、虚线框变橙",
+  "duration": "点名 2–4 秒 + 填满 1–2 秒",
+  "fits": [
+    "信息不全 → 补全后可用（方案、通知、表单、提示词的输出）",
+    "同一份东西改写前后对比"
+  ],
+  "not_fits": [
+    "前后是两份不同的东西，要并排看（用两件载体并排 + pair-links）",
+    "要演补进去的过程本身（用 S.insert 撑开落入）"
+  ],
+  "from": "templates/prompt-add-context L02、L04",
+  "demo": "demo/",
+  "preview": "preview.mp4",
+  "sheet": "preview-sheet.png",
+  "key": "preview-key.png",
+  "status": "标本试点首批，从已有模板拆出，待 J 审"
+}

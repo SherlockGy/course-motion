@@ -1,0 +1,71 @@
+/* 本工程的样式覆盖：改主题色、微调道具，不要去改 skill 里的共享样式 */
+:root {
+  /* 例：换成珊瑚色主题
+  --accent: #FF5B3A; --accent-soft: #FFE6DE; --accent-ink: #C23A1D;
+  */
+}
+
+/* 越界点：边界线上的一段红色高亮 */
+.tpl-breach {
+  position: absolute;
+  width: 8px;
+  height: 180px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(240, 69, 58, 0) 0%, var(--bad) 30%, var(--bad) 70%, rgba(240, 69, 58, 0) 100%);
+  box-shadow: 0 0 18px rgba(240, 69, 58, 0.6);
+  opacity: 0;
+  z-index: 35;
+}
+.tpl-breach.is-wall { width: 10px; }
+
+/* 撤回箭头 */
+.tpl-probe {
+  position: absolute;
+  height: 64px;
+  padding: 0 22px 0 16px;
+  border-radius: 18px;
+  background: #fff;
+  border: 2px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 28px;
+  font-weight: 750;
+  color: var(--ink-2);
+  box-shadow: var(--shadow-1);
+  z-index: 30;
+}
+.tpl-probe .p-icon { font-size: 30px; color: var(--ink-3); }
+
+/* 换装扫光 */
+.tpl-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, var(--accent-soft) 35%, #FFFFFF 50%, var(--accent-soft) 65%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+/* 换装时窗口外的一圈主题色光环 */
+.tpl-ring {
+  position: absolute;
+  border-radius: 28px;
+  border: 5px solid var(--accent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 40%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 25;
+}
+
+/* 助手到内部模型的连线 */
+.tpl-link {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+
+/* 边界合拢后的“安全”底色 */
+.tpl-safe-fill {
+  background: linear-gradient(150deg, #E3F7EE 0%, rgba(255, 255, 255, 0.55) 70%);
+}

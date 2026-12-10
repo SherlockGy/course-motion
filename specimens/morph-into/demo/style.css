@@ -1,0 +1,7 @@
+/* 示范用的手机：深色机身、顶部听筒、里面是同一份清单（道具库里没有手机，这里用几行样式搭） */
+.demo-phone { position: absolute; box-sizing: border-box; border: 14px solid #1F2937; border-radius: 60px; background: #F8FAFC; box-shadow: var(--shadow-2); overflow: hidden; }
+.demo-phone .notch { width: 120px; height: 30px; border-radius: 15px; background: #1F2937; margin: 14px auto 18px; }
+.demo-phone .head { display: flex; align-items: center; gap: 10px; padding: 0 28px 14px; font-size: 32px; font-weight: 700; color: var(--ink); }
+.demo-phone .head .p-icon { color: var(--accent); }
+.demo-phone .row { display: flex; align-items: center; gap: 14px; margin: 12px 20px; padding: 18px 18px; border-radius: 18px; background: #FFFFFF; box-shadow: var(--shadow-1); font-size: 30px; font-weight: 600; color: var(--ink); }
+.demo-phone .row i { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 3px solid var(--accent); }

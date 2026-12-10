@@ -1,0 +1,2 @@
+/* 示范工程自己的样式：来源写成链接的样子（蓝字下划线），观众一看就知道能点、能悬停 */
+.p-doc [data-part="src"] { color: var(--accent); text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.06em; }
