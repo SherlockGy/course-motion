@@ -1,0 +1,12 @@
+/* 一大片铺在这块空区域里（标本往里铺小物件，这里只给位置和大小） */
+.demo-field { position: absolute; }
+
+/* 挑出来的问卷卡片：放大后看得清的样子。卡片里的小字观众不用逐字读，整块是界面小字（data-cm-ui） */
+.demo-q { position: absolute; box-sizing: border-box; width: 156px; height: 200px; padding: 16px 16px 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid var(--line); box-shadow: var(--shadow-1); display: flex; flex-direction: column; gap: 11px; }
+.demo-q .hd { display: flex; align-items: baseline; justify-content: space-between; font-size: 18px; font-weight: 700; color: var(--ink); }
+.demo-q .hd span { font-family: var(--font-num); font-size: 14px; font-weight: 500; color: var(--ink-4); }
+.demo-q .row { display: flex; align-items: center; gap: 8px; }
+.demo-q .row i { flex: none; width: 16px; height: 16px; border-radius: 4px; border: 2px solid var(--ink-4); box-sizing: border-box; }
+.demo-q .row i.on { border-color: var(--accent); background: var(--accent); }
+.demo-q .row b { height: 6px; border-radius: 3px; background: var(--line); }
+.demo-q .sig { margin-top: auto; height: 2px; width: 60%; background: var(--line-soft); }

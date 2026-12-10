@@ -67,6 +67,12 @@ async function withServer(dir, fn) {
   try { return await fn(srv.url); } finally { await srv.close(); }
 }
 
+// 输出文件的上级目录不存在时先建好：-o 指到还没建的目录（如 作品/帧条/x.png）也能直接写
+function withParent(file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  return file;
+}
+
 // 帧条默认文件名自动加序号，多轮修改的帧条不会互相覆盖：sheet-01.png、sheet-02.png……
 function numbered(file) {
   const dir = path.dirname(file);
@@ -157,7 +163,7 @@ async function main() {
   }
 
   const dir = projectDir(args._[0]);
-  const out = (name) => path.resolve(args.o || path.join(dir, 'out', name));
+  const out = (name) => withParent(path.resolve(args.o || path.join(dir, 'out', name)));
 
   if (cmd === 'preview') {
     const srv = await startServer(dir, { port: +(args.port || 5173) });
@@ -211,7 +217,7 @@ async function main() {
       let times = defaultTimes({ ...info, from, to }, args.every ? parseFloat(args.every) : null);
       if (from != null || to != null) times = times.filter((t) => t >= (from ?? 0) && t <= (to ?? info.duration));
       const name = args.every ? `sheet-${from ?? 0}-${to ?? 'end'}-every${args.every}.png` : 'sheet.png';
-      const file = args.o ? path.resolve(args.o) : numbered(path.join(dir, 'out', name));
+      const file = args.o ? withParent(path.resolve(args.o)) : numbered(path.join(dir, 'out', name));
       await makeSheet(url, times, file, { cols: +(args.cols || 4), title: `${path.basename(dir)} · ${times.length} 帧 · 总长 ${info.duration.toFixed(1)}s` });
       console.log(`已导出帧条（${times.length} 帧）：${file}`);
     });
