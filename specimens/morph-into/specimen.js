@@ -2,7 +2,7 @@
  * 标本：换个形态（morph-into）
  *
  * 亮点：旧的东西里面的内容先淡掉，只剩外壳；外壳的位置、大小、圆角、边框一起变成新东西的样子，
- *       快到位时新东西的内容浮上来，落定时轻轻一压。观众的视线一直跟着同一个外壳，
+ *       外壳到位的那一刻新东西的内容浮上来，接着轻轻一压。观众的视线一直跟着同一个外壳，
  *       明白“还是那个东西，换了个形态”（网页变成手机、表格变成看板、单据变成归档卡）。
  *       来自 12-08 审选的标杆 U-02（跨形态变形：网页框收成手机）
  *
@@ -66,11 +66,14 @@ Specimens.morphInto = function (S, { from, to } = {}, { at, dur = 0.75, camera =
   if (camera) U.push(S, to, { scale: camera.scale ?? 1, at: m0, dur });
   if (sfx) S.cue(m0, sfx);
 
-  // 3. 快到位时新东西浮上来，盖住外壳；落定轻压一下；外壳退场
+  // 3. 外壳到位的那一刻新东西浮上来，盖住外壳；完全盖住后外壳退场，再轻压一下
+  //    此刻两者的外框、圆角、边框、底色完全一样，观众看到的只是内容浮现。
+  //    不能在外壳还在变形时就淡入新东西：缓动收尾前外壳还差一截，会看到大小不同的两层轮廓叠在一起（穿帮）
   const land = m0 + dur;
-  S.enter(to, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out' }, land - 0.25);
+  const fadeIn = 0.18;
+  S.enter(to, { opacity: 0 }, { opacity: 1, duration: fadeIn, ease: 'power1.out' }, land);
   // 新东西完全不透明的同一刻收掉外壳，再轻压：先压的话外壳会从压扁的边上露出来，像两层
-  tl.set(shell, { opacity: 0 }, land + 0.05);
-  S.squash(to, { at: land + 0.05, amount: 0.04 });
-  return { end: land + 0.4, shell };
+  tl.set(shell, { opacity: 0 }, land + fadeIn);
+  S.squash(to, { at: land + fadeIn, amount: 0.04 });
+  return { end: land + fadeIn + 0.35, shell };
 };

@@ -23,6 +23,7 @@
     holds: [],          // 作者声明的“有意静止”区间：[{start, end, reason}]
     reads: [],          // 必读文字：[{el, scene}]；带 from / to（全片时间）的只在这段时间内必读，by 是谁声明的
     declares: [],       // 作者声明的有意版式：[{scene, kind, reason, target}]
+    allows: [],         // 作者写了理由放行的机检提醒：[{code, el, target, from, to, reason, scene}]，from / to 是全片时间（null 表示整段）
     videos: [],         // 场景内嵌视频（录屏素材）：[{el, start, offset}]
     duration: 0,
     subtitles: true,
@@ -145,6 +146,41 @@
     springCache.set(key, res);
     return res;
   }
+
+  // ---------- 机检项分两层 ----------
+  // must：客观毛病，任何剧本都不需要这种画面。报“错误”，必须修，不能放行
+  // may ：默认做法的建议。报“提醒”；剧本确实需要（镜头语言）时可以拒绝，用 S.allow 写明为哪句台词、为什么
+  // scope（may 才有）：'element' 按元素放行（给 el）；'time' 按时间放行（给 beat，或 at / until）
+  // via：已有的专门声明，S.allow 转给它（over 一次管压字、叠字、标签压字三项）
+  // 新增机检必须先在这里归层：判断标准是“有没有哪句台词会需要这种画面”，想得出合理例子的归 may。
+  // check.mjs 遇到表里没有的代码会直接报错
+  const CHECK_CODES = {
+    page_error: { tier: 'must', what: '页面脚本报错' },
+    beat_uncovered: { tier: 'must', what: '台词念着却没有场景' },
+    voice_missing: { tier: 'must', what: '配音文件缺失' },
+    voice_longer: { tier: 'must', what: '配音比这句的时长长，会和下一句叠在一起' },
+    text_too_small: { tier: 'must', what: '要读的字小于 28px' },
+    pointed_too_small: { tier: 'must', what: '被动作指着的字小于 28px' },
+    text_under_subtitle: { tier: 'must', what: '界面字被字幕条压住' },
+    text_in_subtitle_band: { tier: 'must', what: '字压到底部字幕带' },
+    link_detached: { tier: 'must', what: '连线、提示气泡的线头脱开' },
+    line_end_offset: { tier: 'must', what: '线头的圆点没对准线头' },
+    text_dense: { tier: 'may', scope: 'time', what: '同屏字太多', eg: '满屏条款，要表达“多到看不完”' },
+    opening_empty: { tier: 'may', scope: 'time', what: '开头 1.5 秒画面空', eg: '先空着，从一片空白里浮现' },
+    composition_offset: { tier: 'may', scope: 'time', what: '内容挤在上部或沉在下部', eg: '有意留大片空白' },
+    sfx_dense: { tier: 'may', scope: 'time', what: '1 秒内音效太多', eg: '消息轰炸，提示音一个接一个' },
+    static_span: { tier: 'may', scope: 'time', via: 'hold', what: '画面长时间不动', eg: '有意停一下，给观众消化' },
+    text_too_brief: { tier: 'may', scope: 'element', what: '字停留太短，读不完', eg: '消息一闪而过，表达“来不及看”' },
+    text_distorted: { tier: 'may', scope: 'element', what: '字被压扁或拉长', eg: '字被挤扁，本身就是比喻' },
+    text_on_edge: { tier: 'may', scope: 'element', what: '字骑在边线上', eg: '字压在边界线上，表达“越界”' },
+    line_sharp_turn: { tier: 'may', scope: 'element', what: '手画的线拐出锐角', eg: '数据折线图的尖峰' },
+    text_out_of_frame: { tier: 'may', scope: 'element', via: 'bleed', what: '字被画框切掉', eg: '巨大的字冲出画面' },
+    element_cut: { tier: 'may', scope: 'element', via: 'bleed', what: '卡片半截出画', eg: '文档伸出画框，暗示很长' },
+    text_covered: { tier: 'may', scope: 'element', via: 'over', what: '字被别的东西压住', eg: '印章盖在作废内容上' },
+    text_on_text: { tier: 'may', scope: 'element', via: 'over', what: '字叠在字上', eg: '有意叠成一团，表达混乱' },
+    label_overlap: { tier: 'may', scope: 'element', via: 'over', what: '徽章、印章压到标签的字', eg: '印章盖在作废的单据上' },
+    text_tilted: { tier: 'may', scope: 'element', via: 'tilt', what: '静止的字是斜的', eg: '印章、吊牌' },
+  };
 
   // ---------- 有意为之的版式声明 ----------
   // 机检默认会报的几种版式，确有理由时声明，机检不再报，cm info 里列出理由
@@ -362,6 +398,51 @@
           el.setAttribute('data-cm-' + kind, String(reason));
           state.declares.push({ scene: sc.id, kind, reason: String(reason), target: describe(el) });
         });
+      },
+
+      /**
+       * 放行一条机检提醒：剧本确实需要这种画面（镜头语言）时，写明为哪句台词、为什么。机检不再报，cm check 单独列出放行的项和理由
+       *   code   cm check 报的代码，例如 'text_dense'。客观毛病（报“错误”的）不能放行
+       *   scope  按元素放行的项给 { el }（可再给 at / until 或 beat 限定时间）；按时间放行的项给 { beat: 'L03' } 或 { at, until }
+       *   reason 至少 6 个字
+       * 例：S.allow('text_dense', { beat: 'L03' }, 'L03 满屏条款，要表达“多到看不完”')
+       *     S.allow('line_sharp_turn', { el: chartLine }, 'L02 数据折线图，尖峰是数据本身')
+       */
+      allow(code, scope = {}, reason) {
+        const c = CHECK_CODES[code];
+        const who = `[cm] S.allow('${code}')`;
+        if (!c) throw new Error(`[cm] S.allow 不认识「${code}」。能放行的提醒有：${Object.keys(CHECK_CODES).filter((k) => CHECK_CODES[k].tier === 'may').join(' / ')}`);
+        if (c.tier === 'must') throw new Error(`${who}：这一项是客观毛病（${c.what}），任何剧本都不需要，不能放行，要改掉`);
+        const why = String(reason ?? '').trim();
+        if (why.replace(/\s/g, '').length < 6) throw new Error(`${who} 要写明理由：为哪句台词、为什么这样拍（至少 6 个字）。例：'${c.eg}'`);
+        const { el = null, beat = null, at = null, until = null } = scope || {};
+
+        // 时间段（全片时间）：beat 取整句；at / until 是场景内时间
+        let win = null;
+        if (beat != null) win = [absTime(beat), absTime(beat + '.end')];
+        else if (at != null) {
+          if (until == null) throw new Error(`${who}：给了 at 也要给 until（放行到什么时候）`);
+          win = [sc.start + at, sc.start + until];
+        }
+
+        if (c.scope === 'time') {
+          if (el != null) throw new Error(`${who}：这一项按时间放行，给 { beat: '台词编号' } 或 { at, until }，不给元素`);
+          if (!win && code === 'opening_empty') win = [0, 1.5];
+          if (!win) throw new Error(`${who}：这一项按时间放行，给 { beat: '台词编号' } 或 { at, until }`);
+          if (c.via === 'hold') { S.hold(win[0] - sc.start, win[1] - win[0], why); return; }
+          state.allows.push({ code, el: null, target: null, from: win[0], to: win[1], reason: why, scene: sc.id });
+          return;
+        }
+
+        if (el == null) throw new Error(`${who}：这一项按元素放行，给 { el: 元素或选择器 }`);
+        if (c.via) {
+          if (win) throw new Error(`${who}：这一项放行后整段有效，不分时间段，去掉 beat / at / until`);
+          S.declare(el, c.via, why);
+          return;
+        }
+        const els = S.$$(el);
+        if (!els.length) throw new Error(`${who} 找不到元素：${el}`);
+        els.forEach((e) => state.allows.push({ code, el: e, target: describe(e), from: win ? win[0] : null, to: win ? win[1] : null, reason: why, scene: sc.id }));
       },
 
       /**
@@ -702,6 +783,8 @@
       cues: state.cues.slice().sort((a, b) => a.t - b.t),
       holds: state.holds,
       declares: state.declares,
+      allows: state.allows.map(({ code, target, from, to, reason, scene }) => ({ code, target, from, to, reason, scene })),
+      checkCodes: CHECK_CODES,
       subs: state.subs,
       beatDefaults: BEAT_DEFAULTS,
     }),

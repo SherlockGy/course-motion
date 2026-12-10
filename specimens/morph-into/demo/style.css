@@ -1,7 +1,56 @@
-/* 示范用的手机：深色机身、顶部听筒、里面是同一份清单（道具库里没有手机，这里用几行样式搭） */
-.demo-phone { position: absolute; box-sizing: border-box; border: 14px solid #1F2937; border-radius: 60px; background: #F8FAFC; box-shadow: var(--shadow-2); overflow: hidden; }
-.demo-phone .notch { width: 120px; height: 30px; border-radius: 15px; background: #1F2937; margin: 14px auto 18px; }
-.demo-phone .head { display: flex; align-items: center; gap: 10px; padding: 0 28px 14px; font-size: 32px; font-weight: 700; color: var(--ink); }
-.demo-phone .head .p-icon { color: var(--accent); }
-.demo-phone .row { display: flex; align-items: center; gap: 14px; margin: 12px 20px; padding: 18px 18px; border-radius: 18px; background: #FFFFFF; box-shadow: var(--shadow-1); font-size: 30px; font-weight: 600; color: var(--ink); }
-.demo-phone .row i { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 3px solid var(--accent); }
+/* 示范内容：同一个待办应用的网页版（放进 Props.browser 的 body）和手机版（放进 Props.phone 的 screen）
+   应用名、网址、事项都是虚构的；界面上的辅助文字标了 data-cm-ui，观众要读的只有三条事项 */
+
+/* ---------- 网页版 ---------- */
+.tw { position: absolute; inset: 0; display: flex; }
+.tw-side { flex: none; width: 236px; padding: 24px 16px; background: #F7F9FC; border-right: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; font-size: 18px; color: var(--ink-2); }
+.tw-brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 20px; font-size: 21px; font-weight: 700; color: var(--ink); }
+.tw-logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; font-size: 20px; }
+.tw-nav { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 12px; }
+.tw-nav .p-icon { font-size: 19px; color: var(--ink-3); }
+.tw-nav b { margin-left: auto; font-size: 15px; font-weight: 600; color: var(--ink-3); }
+.tw-nav.is-on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.tw-nav.is-on .p-icon, .tw-nav.is-on b { color: var(--accent); }
+.tw-sep { height: 1px; margin: 14px 6px; background: var(--line-soft); }
+.tw-label { padding: 0 12px 6px; font-size: 14px; color: var(--ink-4); }
+.tw-dot { width: 10px; height: 10px; border-radius: 50%; margin: 0 4px; }
+.tw-main { flex: 1; display: flex; flex-direction: column; padding: 34px 44px; }
+.tw-head { display: flex; align-items: flex-end; justify-content: space-between; }
+.tw-head h1 { margin: 0; font-size: 46px; font-weight: 800; line-height: 1.1; color: var(--ink); }
+.tw-date { margin-top: 8px; font-size: 18px; color: var(--ink-3); }
+.tw-new { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 12px; background: var(--accent); color: #FFFFFF; font-size: 18px; font-weight: 600; }
+.tw-prog { display: flex; align-items: center; gap: 14px; margin: 24px 0 18px; font-size: 15px; color: var(--ink-3); }
+.tw-prog i { flex: 1; height: 6px; border-radius: 3px; background: var(--line-soft); }
+.tw-row { display: flex; align-items: center; gap: 18px; height: 78px; margin-bottom: 12px; padding: 0 22px; border: 1px solid var(--line-soft); border-radius: 16px; background: #FFFFFF; }
+.tw-check { flex: none; width: 26px; height: 26px; border: 2.5px solid var(--ink-4); border-radius: 8px; }
+.tw-title { flex: 1; font-size: 28px; font-weight: 600; color: var(--ink); }
+.tw-due { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 140px; font-size: 16px; color: var(--ink-3); }
+
+/* 标签：网页版和手机版共用 */
+.chip { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 15px; font-weight: 600; }
+.chip.is-blue { background: var(--accent-soft); color: var(--accent-ink); }
+.chip.is-violet { background: #EEE8FF; color: #5B3FD6; }
+.chip.is-orange { background: var(--warn-soft); color: #B4570A; }
+.tw-dot.is-blue { background: var(--accent); }
+.tw-dot.is-violet { background: #7C5CFF; }
+.tw-dot.is-orange { background: var(--warn); }
+
+/* ---------- 手机版 ---------- */
+.ta { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 6px 22px 0; }
+.ta-top { display: flex; align-items: center; justify-content: space-between; height: 44px; font-size: 18px; font-weight: 600; color: var(--accent); }
+.ta-top .ta-brand { display: flex; align-items: center; gap: 8px; }
+.ta-me { width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 20px; }
+.ta h1 { margin: 8px 0 0; font-size: 46px; font-weight: 800; line-height: 1.1; color: var(--ink); }
+.ta-date { margin-top: 6px; font-size: 17px; color: var(--ink-3); }
+.ta-seg { display: flex; margin: 18px 0 16px; padding: 4px; border-radius: 14px; background: #E8ECF2; font-size: 16px; color: var(--ink-3); }
+.ta-seg span { flex: 1; height: 36px; line-height: 36px; border-radius: 10px; text-align: center; }
+.ta-seg .is-on { background: #FFFFFF; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(14, 23, 38, 0.12); }
+.ta-card { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; padding: 18px; border-radius: 20px; background: #FFFFFF; box-shadow: var(--shadow-1); }
+.ta-check { flex: none; width: 28px; height: 28px; margin-top: 2px; border: 2.5px solid var(--ink-4); border-radius: 50%; }
+.ta-title { font-size: 28px; font-weight: 600; line-height: 1.2; color: var(--ink); }
+.ta-meta { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 15px; color: var(--ink-3); }
+.ta-tabbar { display: flex; align-items: center; justify-content: space-around; height: 74px; margin: auto -22px 0; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--ink-4); }
+.ta-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ta-tab .p-icon { font-size: 24px; }
+.ta-tab.is-on { color: var(--accent); }
+.ta-fab { width: 56px; height: 56px; margin-top: -30px; border-radius: 50%; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; font-size: 28px; box-shadow: 0 10px 20px -8px rgba(30, 123, 255, 0.7); }

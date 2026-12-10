@@ -36,6 +36,9 @@ CM.scene('main', { from: 'D1', to: 'D2', pre: 0.6, post: 1.2 }, (tl, S) => {
   const bAt = Math.max(T('D2@扣题'), p.end + 0.1);
   S.badge(right, CONFIG.badge, { at: bAt, place: 'tr' });
   S.hold(bAt + 0.6, S.dur - (bAt + 0.6), '结论停留：三对都连上，留给观众看清');
+
+  // 同屏字数超过 40（机检提醒 text_dense），有意为之，写理由放行：右边条款出现到片尾
+  S.allow('text_dense', { at: T('D1@方案') - 0.1, until: S.dur }, '逐条对照：两边各三条要同时在画面上，才能一条对一条；两边的字是先后出现的，不用一次读完');
 });
 
 CM.init({ beats: 'beats.json' });

@@ -529,3 +529,34 @@
 .p-win-typed { display: inline-block; max-width: calc(100% - 64px); white-space: nowrap; overflow: hidden; }
 .p-win-typed-text:empty::before { content: attr(data-placeholder); color: var(--ink-4); }
 .p-win-send { margin-left: auto; width: 42px; height: 42px; flex: none; border-radius: 12px; background: var(--accent); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+
+/* ---------- 浏览器窗口（Props.browser） ---------- */
+.p-bw { display: flex; flex-direction: column; border-radius: 16px; }
+.p-bw-bar { flex: none; background: #E7EBF1; border-bottom: 1px solid var(--line-soft); }
+.p-bw-tabs { height: 48px; display: flex; align-items: flex-end; gap: 12px; padding: 0 18px; }
+.p-bw-tabs .p-dots { align-self: center; margin-right: 8px; }
+.p-bw-tab { height: 38px; width: 260px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #FFFFFF; border-radius: 12px 12px 0 0; font-size: 16px; color: var(--ink-2); }
+.p-bw-tab-ic { display: inline-flex; color: var(--accent); font-size: 18px; }
+.p-bw-tab-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-bw-tab-x { display: inline-flex; color: var(--ink-4); font-size: 14px; }
+.p-bw-newtab { align-self: center; display: inline-flex; color: var(--ink-3); font-size: 18px; }
+.p-bw-tools { height: 54px; display: flex; align-items: center; gap: 16px; padding: 0 18px; background: #FFFFFF; }
+.p-bw-nav { display: inline-flex; color: var(--ink-2); font-size: 20px; }
+.p-bw-nav.is-off { color: var(--ink-4); }
+.p-bw-url { flex: 1; height: 38px; border-radius: 19px; background: #F0F3F7; display: flex; align-items: center; gap: 10px; padding: 0 18px; font-family: var(--font-num); font-size: 17px; color: var(--ink-2); }
+.p-bw-lock { display: inline-flex; color: var(--ink-3); font-size: 15px; }
+.p-bw-url-text { flex: 1; white-space: nowrap; overflow: hidden; }
+.p-bw-star { display: inline-flex; color: var(--ink-4); font-size: 17px; }
+.p-bw-me { width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 17px; }
+.p-bw-body { flex: 1; position: relative; overflow: hidden; background: #FFFFFF; }
+
+/* ---------- 手机（Props.phone） ---------- */
+/* 机身是一圈 14px 深色边框：morph-into 的外壳会变成这圈边框，内屏圆角 = 64 - 14 */
+.p-phone { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; border: 14px solid #111827; border-radius: 64px; background: #F5F7FB; box-shadow: var(--shadow-2); overflow: hidden; }
+.p-ph-status { flex: none; position: relative; height: 62px; display: flex; align-items: center; justify-content: space-between; padding: 4px 28px 0 40px; font-family: var(--font-num); font-size: 19px; font-weight: 600; color: var(--ink); }
+.p-ph-island { position: absolute; left: 50%; top: 12px; width: 112px; height: 34px; margin-left: -56px; border-radius: 17px; background: #0B0F19; }
+.p-ph-sys { display: flex; align-items: center; gap: 6px; font-size: 17px; }
+.p-ph-sys .p-icon:last-child { font-size: 24px; }
+.p-ph-screen { flex: 1; position: relative; overflow: hidden; }
+.p-ph-home { flex: none; position: relative; height: 24px; }
+.p-ph-home::after { content: ''; position: absolute; left: 50%; top: 8px; width: 128px; height: 5px; margin-left: -64px; border-radius: 3px; background: var(--ink); }

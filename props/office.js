@@ -239,6 +239,52 @@
     },
 
     /**
+     * 浏览器窗口：标签栏（红黄绿三个点、一个标签页）、工具栏（后退、前进、刷新、地址栏）、内容区。
+     * 网页内容自己搭，放进 browser.get('body')（内容区左上角为原点，放不下的部分被裁掉）。
+     * url：地址栏里的网址，用 example.com 这类保留域名，不要用真实网站；tab：标签页标题；tabIcon：标签页图标
+     * 部位：'bar' 整个顶栏，'tab' 标签页，'url' 地址栏，'url-text' 网址文字，'body' 内容区
+     * “网页变手机”这类变形：整个窗口就是 morph-into 的 from
+     */
+    browser(parent, { x, y, w = 1120, h = 640, url = 'example.com', tab = '新标签页', tabIcon = 'globe' } = {}) {
+      const el = html(`<div class="p-card p-bw">
+        <div class="p-bw-bar" data-cm-ui data-part="bar">
+          <div class="p-bw-tabs">
+            <div class="p-dots"><i></i><i></i><i></i></div>
+            <div class="p-bw-tab" data-part="tab"><span class="p-bw-tab-ic">${icon(tabIcon)}</span><span class="p-bw-tab-text">${tab}</span><span class="p-bw-tab-x">${icon('x')}</span></div>
+            <span class="p-bw-newtab">${icon('plus')}</span>
+          </div>
+          <div class="p-bw-tools">
+            <span class="p-bw-nav">${icon('arrow-left')}</span><span class="p-bw-nav is-off">${icon('arrow-right')}</span><span class="p-bw-nav">${icon('rotate-cw')}</span>
+            <div class="p-bw-url" data-part="url"><span class="p-bw-lock">${icon('lock')}</span><span class="p-bw-url-text" data-part="url-text">${url}</span><span class="p-bw-star">${icon('star')}</span></div>
+            <span class="p-bw-me">${icon('user')}</span>
+          </div>
+        </div>
+        <div class="p-bw-body" data-part="body"></div>
+      </div>`);
+      return withParts(place(el, parent, { x, y, w, h }));
+    },
+
+    /**
+     * 手机：深色边框机身、灵动岛、状态栏（时间、信号、Wi-Fi、电量）、底部横条。
+     * App 界面自己搭，放进 phone.get('screen')（状态栏以下、底部横条以上，放不下的部分被裁掉）。
+     * 默认 400×820 竖放；全景里整台手机要留在字幕带以上（画面纵向 54–930px），推镜用 Specimens.util.push 对准它
+     * 部位：'status' 状态栏，'time' 时间，'island' 灵动岛，'screen' 内容区，'home' 底部横条
+     * “网页变手机”这类变形：整台手机就是 morph-into 的 to；外壳会从网页的样子变成这圈深色边框
+     */
+    phone(parent, { x, y, w = 400, h = 820, time = '9:41' } = {}) {
+      const el = html(`<div class="p-phone">
+        <div class="p-ph-status" data-cm-ui data-part="status">
+          <span class="p-ph-time" data-part="time">${time}</span>
+          <span class="p-ph-island" data-part="island"></span>
+          <span class="p-ph-sys">${icon('signal')}${icon('wifi')}${icon('battery-full')}</span>
+        </div>
+        <div class="p-ph-screen" data-part="screen"></div>
+        <div class="p-ph-home" data-part="home"></div>
+      </div>`);
+      return withParts(place(el, parent, { x, y, w, h }));
+    },
+
+    /**
      * 取道具的部位：Props.part(道具, '名字')，或道具自带的 道具.get('名字')。
      * 名字写错时报错并列出这个道具有哪些部位。
      * （方法不叫 part：DOM 元素自带 part 属性，赋值会被浏览器吞掉）

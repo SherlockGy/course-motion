@@ -45,6 +45,9 @@ CM.scene('main', { from: 'D1', to: 'D2', pre: 0.6, post: 1.2 }, (tl, S) => {
     at: T('D1@登录'), lockAt: T('D1@只能'), label: CONFIG.label,
     tryAt: CONFIG.outside.map((o) => T('D2@' + o.word)),
   });
+
+  // 同屏字数超过 40（机检提醒 text_dense），有意为之，写理由放行：D2 到片尾
+  S.allow('text_dense', { at: T('D2'), until: S.dur }, 'D2 框外四个系统都要在场，才看得出只有中间这一页进得去；系统名和“进不去”都是几个字的短标签');
 });
 
 CM.init({ beats: 'beats.json' });

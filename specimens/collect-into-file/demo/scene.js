@@ -77,6 +77,9 @@ CM.scene('main', { from: 'D1', to: 'D3', pre: 0.6, post: 1.2 }, (tl, S) => {
   });
 
   S.hold(c.end + 0.3, S.dur - (c.end + 0.3), '结论停留：三句都进了清单、已确认，留给观众看清');
+
+  // 同屏字数超过 40（机检提醒 text_dense），有意为之，写理由放行：从记录一行行写出到片尾
+  S.allow('text_dense', { at: 0.6, until: S.dur }, '会议记录要比要落实的三句多，才看得出“只有三句”；清单里的三条就是记录里刷绿的三句，观众不用重读');
 });
 
 CM.init({ beats: 'beats.json' });

@@ -1,6 +1,11 @@
 // 机检：按固定间隔采样，检查观众能否读到、读完、看得出重点，以及压字、骑线、出画、倾斜、构图偏移这些硬伤。
 // 只报告可量化的问题；“好不好看”交给四道测试和人审。
-// 确有理由的版式用 S.declare(元素, 'tilt' | 'over' | 'bleed', '理由') 声明，机检不再报
+// 报告分两层（层级表在 engine/runtime/cm.js 的 CHECK_CODES）：
+//   错误：客观毛病，任何剧本都不需要，必须修；
+//   提醒：默认做法的建议，剧本确实需要时用 S.allow(代码, 范围, '为哪句台词、为什么') 放行（旧写法 S.declare、S.hold 等价），
+//         放行的项不算提醒，cm check 单独列出理由给人看。
+// 维护的人加新检查：先在 CHECK_CODES 里归层（判断标准：有没有哪句台词会需要这种画面，想得出合理例子的归“可以拒”），
+// 可以拒的要给出放行办法并在提示里写出来；表里没有的代码，这里会直接报错
 import { launch, openProject, seek } from './browser.mjs';
 
 // 透明度低于这个值视为“基本看不见”，所有检查都忽略；高于它的文字至少要检查有没有被画框切掉
@@ -253,6 +258,17 @@ function probe(FAINT, READABLE, now) {
     readableCache.set(root, found);
     return found;
   };
+  // 作者写了理由放行的提醒：元素（或它的祖先）被 S.allow 点名，且此刻在放行的时间段里。返回 { 代码: 理由 }
+  const allowList = window.CM?.state?.allows || [];
+  const allowOf = (el, codes) => {
+    const o = {};
+    for (const a of allowList) {
+      if (!a.el || !codes.includes(a.code) || !a.el.contains(el)) continue;
+      if (a.from != null && (now < a.from - 1e-6 || now > a.to + 1e-6)) continue;
+      o[a.code] = a.reason;
+    }
+    return o;
+  };
   // 此刻在时间窗口内的必读声明（动作指着的字）
   const activeReads = (window.CM?.state?.reads || []).filter((p) => p.from != null && now >= p.from - 1e-6 && now <= p.to + 1e-6);
   const texts = [];
@@ -341,7 +357,11 @@ function probe(FAINT, READABLE, now) {
       rot: el.closest('[data-cm-tilt]') ? null : +((ang * 180) / Math.PI).toFixed(1),
       edge: clip ? null : edgeCross(el, vis),
       box: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)],
-      inSafe: r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= subBand,
+      // 整段在画框里；在画框里但压到底部字幕带；在声明过有意伸出画框的元素里
+      inFrame: r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= H,
+      inBand: r.bottom > subBand,
+      bleed: !!el.closest('[data-cm-bleed]'),
+      allow: allowOf(el, ['text_distorted', 'text_on_edge', 'text_too_brief']),
       // 和正在显示的字幕条（深色底那一块，不是整条字幕带）相交
       underSub: !!subRect && r.right > subRect.left && r.left < subRect.right && r.bottom > subRect.top && r.top < subRect.bottom,
     });
@@ -575,7 +595,7 @@ function probe(FAINT, READABLE, now) {
       const deg = (Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / (la * lb)))) * 180) / Math.PI;
       if (deg > worst.deg) worst = { deg, x: pts[i].x, y: pts[i].y };
     }
-    if (worst.deg > 100) lines.push({ id: `${idOf(e)}-turn`, code: 'line_sharp_turn', desc: describe(e), v: Math.round(worst.deg), what: `在 (${Math.round(worst.x)}, ${Math.round(worst.y)}) 附近急转 ${Math.round(worst.deg)}°` });
+    if (worst.deg > 100) lines.push({ id: `${idOf(e)}-turn`, code: 'line_sharp_turn', desc: describe(e), v: Math.round(worst.deg), what: `在 (${Math.round(worst.x)}, ${Math.round(worst.y)}) 附近急转 ${Math.round(worst.deg)}°`, allow: allowOf(e, ['line_sharp_turn']) });
 
     // 线头附近的小圆点：圆心对准线头，或线头正好落在圆周上，都算对齐；差几像素的算没对齐。一条线只报一次，取偏得最多的一头
     let miss = null;
@@ -728,10 +748,37 @@ async function analyzeThumbs(frames, bg) {
 export async function checkProject(baseUrl, { step = 0.25 } = {}) {
   const browser = await launch();
   const issues = [];
-  const add = (level, code, t, msg) => issues.push({ level, code, t: t == null ? null : +t.toFixed(2), msg });
+  const allowed = [];
+  let codes = null;
+  // 报告的级别查层级表：客观毛病是错误，其余是提醒。表里没有的代码说明新检查还没归层，直接报错
+  const add = (code, t, msg) => {
+    const c = codes && codes[code];
+    if (!c) throw new Error(`机检代码 ${code} 没有在 engine/runtime/cm.js 的 CHECK_CODES 里归层（必须修 / 可以拒）：先归层再报`);
+    issues.push({ level: c.tier === 'must' ? 'error' : 'warn', code, t: t == null ? null : +t.toFixed(2), msg });
+  };
+  // 放行的提示：按元素放行的给 el，按时间放行的给 beat
+  const hint = (code) => {
+    const c = codes[code];
+    const scope = c.scope === 'time' ? "{ beat: '台词编号' }" : '{ el: 元素 }';
+    return `。确实是剧本需要（例如${c.eg}）：S.allow('${code}', ${scope}, '为哪句台词、为什么')`;
+  };
+  // 按元素放行：这段里每个采样都被放行了才算放行（只盖住一部分的照报）
+  const reportRun = (code, run, msg) => {
+    const rs = run.recs.map((r) => r.x.allow && r.x.allow[code]);
+    if (rs.every(Boolean)) allowed.push({ code, t: +run.from.toFixed(2), reason: rs[0], msg });
+    else add(code, run.from, msg);
+  };
   try {
     const { page, info, errors } = await openProject(browser, baseUrl);
-    errors.forEach((e) => add('error', 'page_error', null, e));
+    codes = info.checkCodes;
+    // 按时间放行：有一条同代码的放行把 [a, b] 整段盖住
+    const timeAllow = (code, a, b) => (info.allows || []).find((x) => x.code === code && x.from != null && x.from <= a + 1e-6 && x.to >= b - 1e-6);
+    const reportSpan = (code, a, b, msg) => {
+      const hit = timeAllow(code, a, b);
+      if (hit) allowed.push({ code, t: +a.toFixed(2), reason: hit.reason, msg });
+      else add(code, a, msg);
+    };
+    errors.forEach((e) => add('page_error', null, e));
 
     // 机检要靠命中测试判断遮挡：让场景里所有元素都参与命中（有的道具设了 pointer-events:none，否则会被漏掉）
     await page.addStyleTag({ content: '#cm-scenes, #cm-scenes * { pointer-events: auto !important; }' });
@@ -774,7 +821,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
         const x = run.recs[run.recs.length - 1].x;
         const min = Math.min(...run.recs.map((r) => r.x.eff));
         const squash = x.effY < x.effX - 1 ? `，纵向被压到 ${x.effY}px（横向 ${x.effX}px）` : '';
-        add('error', 'text_too_small', run.from, `「${x.text}」在 ${range(run)}有效字号 ${min}px${squash}，观众读不清（下限 28px；界面道具内部的小字请放进 data-cm-ui 容器）`);
+        add('text_too_small', run.from, `「${x.text}」在 ${range(run)}有效字号 ${min}px${squash}，观众读不清（下限 28px；界面道具内部的小字请放进 data-cm-ui 容器）`);
       }
 
       // 1a. 被动作指着的界面小字：平时不查，被刷底色、圈出、连线指着的那段时间要读得清（先收集，循环后按被指的元素合并）
@@ -794,26 +841,34 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       for (const run of runsOf(recs, distorted)) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[Math.floor(run.recs.length / 2)].x;
-        add('warn', 'text_distorted', run.from, `「${x.text}」在 ${range(run)}被不等比缩放（横向 ${x.effX}px、纵向 ${x.effY}px），字被压扁或拉长。展开含文字的元素时用遮罩或裁切，不要直接拉伸`);
+        reportRun('text_distorted', run, `「${x.text}」在 ${range(run)}被不等比缩放（横向 ${x.effX}px、纵向 ${x.effY}px），字被压扁或拉长。展开含文字的元素时用遮罩或裁切，不要直接拉伸${hint('text_distorted')}`);
       }
     }
 
     for (const { run, x, min } of pointedRuns.values()) {
-      add('error', 'pointed_too_small', run.from, `「${x.pointedText}」在 ${range(run)}被 ${x.pointedBy} 指着，有效字号只有 ${min}px。界面小字平时不查，但动作指着它、台词点到它时，观众那一刻要读得清（下限 28px）：在这之前把镜头推近，或把道具字号调大`);
+      add('pointed_too_small', run.from, `「${x.pointedText}」在 ${range(run)}被 ${x.pointedBy} 指着，有效字号只有 ${min}px。界面小字平时不查，但动作指着它、台词点到它时，观众那一刻要读得清（下限 28px）：在这之前把镜头推近，或把道具字号调大`);
     }
 
     // 2. 文字密度：同屏可读文字（不含字幕、不含界面小字）超过 40 字即为“密密麻麻”
+    // 字数报这一段里最多的那一刻，作者才知道要删到多少
     let denseRun = null;
+    const flushDense = () => {
+      if (!denseRun) return;
+      reportSpan('text_dense', denseRun.t, denseRun.last, `同屏文字过多：最多时可读文字 ${denseRun.chars} 字、界面小字 ${denseRun.uiChars} 字（上限 40 / 160）。考虑拆拍、让位或删字${hint('text_dense')}`);
+      denseRun = null;
+    };
     for (const s of samples) {
       const chars = s.texts.filter((x) => !x.ui && !x.clipped && x.op >= READABLE).reduce((a, x) => a + x.chars, 0);
       const uiChars = s.texts.filter((x) => x.ui && x.op >= READABLE).reduce((a, x) => a + x.chars, 0);
       if (chars > 40 || uiChars > 160) {
         if (!denseRun) denseRun = { t: s.t, chars, uiChars };
-      } else if (denseRun) {
-        add('warn', 'text_dense', denseRun.t, `同屏文字过多：可读文字 ${denseRun.chars} 字、界面小字 ${denseRun.uiChars} 字（上限 40 / 160）。考虑拆拍、让位或删字`);
-        denseRun = null;
-      }
+        denseRun.chars = Math.max(denseRun.chars, chars);
+        denseRun.uiChars = Math.max(denseRun.uiChars, uiChars);
+        denseRun.last = s.t;
+      } else flushDense();
     }
+    // 一直密到片尾的那一段也要报（原来循环结束时没收尾，这段永远不报）
+    flushDense();
 
     // 3b. 界面小字不参加安全区检查（推近时界面被画框切掉是正常的），但字幕条压在界面文字上是两段字叠在一起，要报
     for (const recs of tr.values()) {
@@ -821,20 +876,28 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       for (const run of runsOf(recs, under)) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[0].x;
-        add('warn', 'text_under_subtitle', run.from, `界面文字「${x.text}」在 ${range(run)}被字幕条压住，位置 ${x.box.join(',')}。推近时，落在字幕带的内容要么整个出画，要么整个留在字幕带以上：调镜头倍数或镜头中心`);
+        add('text_under_subtitle', run.from, `界面文字「${x.text}」在 ${range(run)}被字幕条压住，位置 ${x.box.join(',')}。推近时，落在字幕带的内容要么整个出画，要么整个留在字幕带以上：调镜头倍数或镜头中心`);
       }
     }
 
-    // 3. 安全区：文字不得被画框切掉或压到字幕带。按元素逐段报；飞行、推镜途中的瞬间不报。
-    //    淡到半透明也照样检查：只有基本看不见（透明度低于 FAINT）才不算
+    // 3. 安全区，分两项：文字被画框切掉（可以是镜头语言，声明 bleed 放行）；文字在画框里但压到底部字幕带（客观毛病，关了字幕的不查）。
+    //    按元素逐段报；飞行、推镜途中的瞬间不报。淡到半透明也照样检查：只有基本看不见（透明度低于 FAINT）才不算
+    const hasSubs = (info.subs || []).length > 0;
     for (const recs of tr.values()) {
-      const outside = (r, k) => !r.x.ui && !r.x.clipped && !r.x.inSafe && !changing(recs, k, (x) => x.box, 4);
-      for (const run of runsOf(recs, outside)) {
+      const cut = (r, k) => !r.x.ui && !r.x.clipped && !r.x.inFrame && !r.x.bleed && !changing(recs, k, (x) => x.box, 4);
+      for (const run of runsOf(recs, cut)) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[0].x;
         const minOp = Math.min(...run.recs.map((r) => r.x.op));
         const faint = minOp < READABLE ? `（透明度 ${minOp}，淡出不等于出画：让位的元素要么完整留在画内，要么完全出画）` : '';
-        add('warn', 'text_out_of_safe', run.from, `「${x.text}」在 ${range(run)}被画框切掉或压到底部字幕带，位置 ${x.box.join(',')}${faint}`);
+        add('text_out_of_frame', run.from, `「${x.text}」在 ${range(run)}被画框切掉，位置 ${x.box.join(',')}${faint}。确实要冲出画框（例如巨大的字）：S.declare(元素, 'bleed', '为哪句台词、为什么')`);
+      }
+      if (!hasSubs) continue;
+      const inBand = (r, k) => !r.x.ui && !r.x.clipped && r.x.inFrame && r.x.inBand && !changing(recs, k, (x) => x.box, 4);
+      for (const run of runsOf(recs, inBand)) {
+        if (span(run) < MIN_SPAN) continue;
+        const x = run.recs[0].x;
+        add('text_in_subtitle_band', run.from, `「${x.text}」在 ${range(run)}压到底部字幕带（画面最下面 150px 留给字幕），位置 ${x.box.join(',')}。移到字幕带以上；推镜时调镜头倍数或镜头中心`);
       }
     }
 
@@ -871,7 +934,10 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
         // 其间被别的元素挡住的时间也写出来，方便定位真正原因
         const covered = u.recs.filter((r) => r.x.clip === 'covered');
         const why = covered.length ? `；其间约 ${(covered.length * step).toFixed(1)} 秒被 ${covered[0].x.coveredBy} 挡住` : '';
-        add('warn', 'text_too_brief', first, `「${final.text}」只停留约 ${has.toFixed(1)} 秒，读完约需 ${need.toFixed(1)} 秒${why}`);
+        const msg = `「${final.text}」只停留约 ${has.toFixed(1)} 秒，读完约需 ${need.toFixed(1)} 秒${why}${hint('text_too_brief')}`;
+        const ok = readable.map((r) => r.x.allow && r.x.allow.text_too_brief);
+        if (ok.every(Boolean)) allowed.push({ code: 'text_too_brief', t: +first.toFixed(2), reason: ok[0], msg });
+        else add('text_too_brief', first, msg);
       }
     }
 
@@ -884,7 +950,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
         const x = run.recs[0].x;
         const who = x.read ? '必读文字' : '文字';
         const part = x.overN >= 3 ? '整段' : `中线上 3 个检测点有 ${x.overN} 个`;
-        add('warn', 'text_covered', run.from, `${who}「${x.text}」在 ${range(run)}被 ${x.overBy} 压住（${part}被盖住）。挪开压住它的元素；确实是有意压盖（例如印章盖在作废内容上），用 S.declare(元素, 'over', '理由') 声明`);
+        add('text_covered', run.from, `${who}「${x.text}」在 ${range(run)}被 ${x.overBy} 压住（${part}被盖住）。挪开压住它的元素；确实是有意压盖（例如印章盖在作废内容上），用 S.declare(元素, 'over', '理由') 声明`);
       }
 
       // 5a2. 字压字：界面字平时不查压盖（被卡片、弹层盖住是正常的），但两层字叠在一起谁都读不了，界面字也查
@@ -893,7 +959,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       for (const run of runsOf(recs, glyph)) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[0].x;
-        add('warn', 'text_on_text', run.from, `界面字「${x.text}」在 ${range(run)}和 ${x.glyphBy} 的字叠在一起。常见原因：格子、行太窄，字折到下一行；两段文字摆在同一处。放宽容器或删字；有意叠放的用 S.declare(元素, 'over', '理由') 声明`);
+        add('text_on_text', run.from, `界面字「${x.text}」在 ${range(run)}和 ${x.glyphBy} 的字叠在一起。常见原因：格子、行太窄，字折到下一行；两段文字摆在同一处。放宽容器或删字；有意叠放的用 S.declare(元素, 'over', '理由') 声明`);
       }
 
       // 5b. 文字骑在别的元素的边线上：线从字中间穿过，或贴着字的顶、底
@@ -904,7 +970,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
         const msg = x.edge.own
           ? `「${x.text}」在 ${range(run)}超出所在容器 ${x.edge.by} 的边，边线从字中间穿过。把字放回容器里，或把容器放大`
           : `「${x.text}」在 ${range(run)}骑在 ${x.edge.by} 的边线上，${x.edge.touch ? '边线贴着字的顶或底' : '边线从字中间穿过'}。让文字完整落在框内或框外，和边线至少隔开半个字高；如果是标签压在边框上的做法，给标签加底色盖住边线`;
-        add('warn', 'text_on_edge', run.from, msg);
+        reportRun('text_on_edge', run, msg + hint('text_on_edge'));
       }
 
       // 5c. 文字静止时被旋转：默认不倾斜
@@ -912,7 +978,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       for (const run of runsOf(recs, tilted)) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[0].x;
-        add('warn', 'text_tilted', run.from, `「${x.text}」在 ${range(run)}倾斜了 ${x.rot}°。默认不倾斜；印章、吊牌这类现实中本来斜或会晃的物件，用 S.declare(元素, 'tilt', '理由') 声明`);
+        add('text_tilted', run.from, `「${x.text}」在 ${range(run)}倾斜了 ${x.rot}°。默认不倾斜；印章、吊牌这类现实中本来斜或会晃的物件，用 S.declare(元素, 'tilt', '理由') 声明`);
       }
     }
 
@@ -921,7 +987,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       for (const run of runsOf(recs, (r, k) => !changing(recs, k, (x) => x.box, 4))) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[0].x;
-        add('warn', 'label_overlap', run.from, `${x.upper} 在 ${range(run)}压在 ${x.lower} 上，碰到或贴近了字「${x.text}」。挪到离字至少半个字高的地方；徽章压在卡片或标签的角上、不碰字是可以的。确实是有意压盖（例如印章盖在作废的单据上），用 S.declare(元素, 'over', '理由') 声明`);
+        add('label_overlap', run.from, `${x.upper} 在 ${range(run)}压在 ${x.lower} 上，碰到或贴近了字「${x.text}」。挪到离字至少半个字高的地方；徽章压在卡片或标签的角上、不碰字是可以的。确实是有意压盖（例如印章盖在作废的单据上），用 S.declare(元素, 'over', '理由') 声明`);
       }
     }
 
@@ -933,7 +999,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
         const x = run.recs[0].x;
         const minOp = Math.min(...run.recs.map((r) => r.x.op));
         const faint = minOp < READABLE ? `（透明度 ${minOp}，淡出不等于出画）` : '';
-        add('warn', 'element_cut', run.from, `${x.desc} 在 ${range(run)}只有约 ${x.inside}% 在画面里，位置 ${x.box.join(',')}${faint}。让位的元素要么完整留在画内，要么完全出画；确实要伸出画框（例如暗示内容很长的文档），用 S.declare(元素, 'bleed', '理由') 声明`);
+        add('element_cut', run.from, `${x.desc} 在 ${range(run)}只有约 ${x.inside}% 在画面里，位置 ${x.box.join(',')}${faint}。让位的元素要么完整留在画内，要么完全出画；确实要伸出画框（例如暗示内容很长的文档），用 S.declare(元素, 'bleed', '理由') 声明`);
       }
     }
 
@@ -941,20 +1007,21 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     // 过渡瞬间（元素压扁回弹、飞行途中）不报：同一问题持续不到 MIN_SPAN 的跳过
     const LINE_MSG = {
       link_detached: (x, run) => `${x.desc} 在 ${range(run)}${x.what}。连线、提示气泡是按出现那一刻的位置算的，之后元素再动就会脱开：让元素先动完再出线或气泡，或在元素移动前把它们收掉（S.vanish，或 S.tip 的 until）`,
-      line_sharp_turn: (x, run) => `${x.desc} 在 ${range(run)}${x.what}，拐出了锐角或发卡弯。连线、指向线改用 S.connect（自动选边、拐角倒圆、拐弯超过 90° 时直接报错）`,
+      line_sharp_turn: (x, run) => `${x.desc} 在 ${range(run)}${x.what}，拐出了锐角或发卡弯。指向、说明、连接两件东西的线拐锐角是毛病：改用 S.connect（自动选边、拐角倒圆、拐弯超过 90° 时直接报错）。数据折线图的尖峰是数据本身，是正常的：S.allow('line_sharp_turn', { el: 这条线 }, '为哪句台词、为什么')`,
       line_end_offset: (x, run) => `${x.desc} 在 ${range(run)}${x.what}，端点没对齐。连线改用 S.connect(从, 到, { ends: ['dot', 'dot'] })，端点圆和箭头由引擎放在线头上`,
     };
     for (const recs of tracks(samples, 'lines').values()) {
       for (const run of runsOf(recs, (r, k) => !changing(recs, k, (x) => x.v, 2))) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[0].x;
-        add('warn', x.code, run.from, LINE_MSG[x.code](x, run));
+        if (x.code === 'line_sharp_turn') reportRun('line_sharp_turn', run, LINE_MSG[x.code](x, run));
+        else add(x.code, run.from, LINE_MSG[x.code](x, run));
       }
     }
 
     // 7. 开场：前 1.5 秒内必须有可见主体（文字或道具），避免观众不知道在看什么
     const early = samples.filter((s) => s.t <= 1.5);
-    if (!early.some((s) => s.texts.some((x) => x.op >= READABLE))) add('warn', 'opening_empty', 0, '前 1.5 秒画面没有任何文字或道具文字，观众不知道在看什么');
+    if (!early.some((s) => s.texts.some((x) => x.op >= READABLE))) reportSpan('opening_empty', 0, 1.5, `前 1.5 秒画面没有任何文字或道具文字，观众不知道在看什么${hint('opening_empty')}`);
 
     // 8. 缩略图分析：长时间静止、构图重心偏移
     const th = await page.evaluate(analyzeThumbs, thumbs.map((x) => Buffer.from(x.buf).toString('base64')), Buffer.from(bgBuf).toString('base64'));
@@ -978,10 +1045,10 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     const deadRuns = stillRuns((d) => d.dead).filter(([a, b]) => b - a >= STATIC_DEAD - 1e-6);
     const nearRuns = stillRuns((d) => d.diff < 0.004).filter(([a, b]) => b - a > STATIC_NEAR);
     const tail = '如果是有意停留，用 S.hold() 声明理由；不要加装饰动画来躲这条检查';
-    for (const [a, b] of deadRuns) add('warn', 'static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 完全不动（${(b - a).toFixed(1)} 秒），交付前体检会报死帧。给这段加一个跟着台词走的动作（例如慢慢推近正在讲的东西）；${tail}`);
+    for (const [a, b] of deadRuns) add('static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 完全不动（${(b - a).toFixed(1)} 秒），交付前体检会报死帧。给这段加一个跟着台词走的动作（例如慢慢推近正在讲的东西）；${tail}`);
     for (const [a, b] of nearRuns) {
       if (deadRuns.some(([x, y]) => x < b && y > a)) continue;
-      add('warn', 'static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 几乎不变（${(b - a).toFixed(1)} 秒）。${tail}`);
+      add('static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 几乎不变（${(b - a).toFixed(1)} 秒）。${tail}`);
     }
 
     // 8b. 构图重心：字幕带以上的画面里，内容长时间挤在上部、下方大片空着（或反过来）
@@ -1009,7 +1076,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       if (comp && endT - comp.from >= COMPOSITION_SPAN) {
         const pct = (v) => Math.round(v * 100) + '%';
         const where = comp.dir === 'up' ? `内容挤在上部，下方约 ${pct(comp.botGap)} 空着（上方留白 ${pct(comp.topGap)}）` : `内容沉在下部，上方约 ${pct(comp.topGap)} 空着（下方留白 ${pct(comp.botGap)}）`;
-        add('warn', 'composition_offset', comp.from, `画面在 ${comp.from.toFixed(2)}–${endT.toFixed(2)} 秒重心偏移：${where}（只算字幕带以上）。把主体移到画面中部或放大；如果下方马上有元素进场，把它提前或缩短这段等待`);
+        reportSpan('composition_offset', comp.from, endT, `画面在 ${comp.from.toFixed(2)}–${endT.toFixed(2)} 秒重心偏移：${where}（只算字幕带以上）。把主体移到画面中部或放大；如果下方马上有元素进场，把它提前或缩短这段等待${hint('composition_offset')}`);
       }
       comp = null;
     };
@@ -1030,16 +1097,16 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     for (let i = 0; i < cues.length; i++) {
       const j = cues.findIndex((c) => c.t > cues[i].t + 1);
       const cnt = (j < 0 ? cues.length : j) - i;
-      if (cnt > 5 && !cues.slice(i, i + cnt).every((c) => c.type === 'type')) { add('warn', 'sfx_dense', cues[i].t, `1 秒内有 ${cnt} 个音效标记，会显得吵，挑最重要的动作配音效`); i += cnt; }
+      if (cnt > 5 && !cues.slice(i, i + cnt).every((c) => c.type === 'type')) { reportSpan('sfx_dense', cues[i].t, cues[i + cnt - 1].t, `1 秒内有 ${cnt} 个音效标记，会显得吵，挑最重要的动作配音效${hint('sfx_dense')}`); i += cnt; }
     }
 
     // 10. 场景覆盖：台词时间里必须有场景在显示
     for (const b of info.beats) {
       const covered = info.scenes.some((s) => s.start <= b.start && s.end >= b.end);
-      if (!covered) add('error', 'beat_uncovered', b.start, `台词 ${b.id} 的时间段没有被任何场景完整覆盖`);
+      if (!covered) add('beat_uncovered', b.start, `台词 ${b.id} 的时间段没有被任何场景完整覆盖`);
     }
 
-    return { info, issues, samples: samples.length };
+    return { info, issues, allowed, samples: samples.length };
   } finally {
     await browser.close();
   }

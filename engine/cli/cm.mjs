@@ -26,7 +26,8 @@ function printHelp() {
   cm sheet <工程目录> [--every 秒] [--from 秒 --to 秒] [--cols 4] [-o 文件]
                                            导出帧条（默认每句台词取三个时刻；文件名自动加序号，不覆盖上一轮）
   cm check <工程目录> [--step 0.25]         机检：字号（含被动作指着的界面字）、密度、出画、停留时长、压字、骑线、倾斜、构图偏移、
-                                           长时间静止、音效密度、配音文件
+                                           长时间静止、音效密度、配音文件。错误必须修；提醒要么改掉，要么剧本确实需要时
+                                           用 S.allow(代码, 范围, '为哪句台词、为什么') 放行，放行的项和理由单独列出
   cm render <工程目录> [--from 秒 --to 秒] [--fps 60] [--draft] [--no-audio] [--bgm 名称|文件|none]
             [--workers 数量] [-o 成片路径] [--work-dir 目录] [--fresh] [--min-free MB]
                                            渲染视频（含音效与铺底音乐），输出到 <工程目录>/out/
@@ -97,16 +98,17 @@ function voiceNote(v) {
   return `配音 ${v.voice.toFixed(2)} 秒${tag}`;
 }
 
-// 配音文件的机检项：文件不存在为错误；配音比节拍长为提醒
+// 配音文件的机检项：文件不存在、配音比节拍长，级别查层级表（engine/runtime/cm.js 的 CHECK_CODES，两项都是必须修）
 function voiceIssues(info, vr) {
   const out = [];
+  const level = (code) => (info.checkCodes?.[code]?.tier === 'may' ? 'warn' : 'error');
   for (const v of vr) {
     const t = +(info.beats.find((b) => b.id === v.id)?.start ?? 0).toFixed(2);
     if (!v.exists) {
-      out.push({ level: 'error', code: 'voice_missing', t, msg: `台词 ${v.id} 的配音文件不存在：节拍表写的是 ${v.audio}，按工程目录解析为 ${v.abs}。把文件放到这里，或改 beats.json 的 audio 字段` });
+      out.push({ level: level('voice_missing'), code: 'voice_missing', t, msg: `台词 ${v.id} 的配音文件不存在：节拍表写的是 ${v.audio}，按工程目录解析为 ${v.abs}。把文件放到这里，或改 beats.json 的 audio 字段` });
     } else if (v.voice != null && v.voice > v.beat + VOICE_TOLERANCE) {
       const est = v.durGiven ? '' : '（这句没写 dur，现在的时长是按字数估的）';
-      out.push({ level: 'warn', code: 'voice_longer', t, msg: `台词 ${v.id} 的配音 ${v.voice.toFixed(2)} 秒，比节拍时长 ${v.beat.toFixed(2)} 秒长 ${(v.voice - v.beat).toFixed(2)} 秒${est}：会和下一句叠在一起，画面也会比声音先走。把 beats.json 里这句的 dur 改成 ${v.voice.toFixed(2)}` });
+      out.push({ level: level('voice_longer'), code: 'voice_longer', t, msg: `台词 ${v.id} 的配音 ${v.voice.toFixed(2)} 秒，比节拍时长 ${v.beat.toFixed(2)} 秒长 ${(v.voice - v.beat).toFixed(2)} 秒${est}：会和下一句叠在一起，画面也会比声音先走。把 beats.json 里这句的 dur 改成 ${v.voice.toFixed(2)}` });
     }
   }
   return out;
@@ -197,6 +199,10 @@ async function main() {
         console.log('\n版式声明：');
         info.declares.forEach((x) => console.log(`  ${kind[x.kind]}  ${x.scene} / ${x.target}  ${x.reason}`));
       }
+      if ((info.allows || []).length) {
+        console.log('\n写了理由放行的提醒（S.allow）：');
+        info.allows.forEach((a) => console.log(`  ${a.code}  ${a.scene}${a.target ? ' / ' + a.target : ''}${a.from != null ? `  ${fmt(a.from)} → ${fmt(a.to)}` : ''}  ${a.reason}`));
+      }
     });
   }
 
@@ -225,13 +231,31 @@ async function main() {
 
   if (cmd === 'check') {
     return withServer(dir, async (url) => {
-      const { issues, samples, info } = await checkProject(url, { step: parseFloat(args.step || '0.25') });
+      const { issues, allowed, samples, info } = await checkProject(url, { step: parseFloat(args.step || '0.25') });
       issues.push(...voiceIssues(info, await voiceReport(info.beats, dir)));
       const errs = issues.filter((i) => i.level === 'error');
       const warns = issues.filter((i) => i.level === 'warn');
-      console.log(`机检完成：采样 ${samples} 次，错误 ${errs.length} 个，提醒 ${warns.length} 个`);
+      console.log(`机检完成：采样 ${samples} 次，错误 ${errs.length} 个，提醒 ${warns.length} 个，写了理由放行 ${allowed.length} 个`);
       for (const i of [...errs, ...warns]) console.log(`  [${i.level === 'error' ? '错误' : '提醒'}] ${i.t == null ? '' : i.t.toFixed(2) + 's '}${i.code}：${i.msg}`);
+
+      // 放行的提醒和有意版式声明单独列出，交付时给人看理由
+      if (allowed.length) {
+        console.log('\n写了理由放行的提醒（S.allow）：');
+        for (const a of allowed) console.log(`  [放行] ${a.t.toFixed(2)}s ${a.code}：${a.reason}`);
+      }
+      const decl = [
+        ...info.declares.map((x) => `  [声明] ${{ tilt: '有意倾斜', over: '有意压字', bleed: '有意出画' }[x.kind]} ${x.target}：${x.reason}`),
+        ...info.holds.map((h) => `  [声明] 有意静止 ${h.start.toFixed(2)}–${h.end.toFixed(2)}s：${h.reason}`),
+      ];
+      if (decl.length) {
+        // 同样的声明（例如引擎动作自动声明的扫读光带）合成一行，后面写次数
+        const n = new Map();
+        decl.forEach((x) => n.set(x, (n.get(x) || 0) + 1));
+        console.log(`\n有意版式和静止声明（${decl.length} 条，涉及的提醒不再报）：`);
+        n.forEach((k, x) => console.log(k > 1 ? `${x} ×${k}` : x));
+      }
       fs.writeFileSync(path.join(dir, 'out', 'check.json'), JSON.stringify(issues, null, 2));
+      fs.writeFileSync(path.join(dir, 'out', 'check-allowed.json'), JSON.stringify(allowed, null, 2));
       if (errs.length) process.exitCode = 2;
     });
   }
