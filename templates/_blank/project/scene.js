@@ -1,7 +1,7 @@
 /*
  * 场景脚本。坐标一律用“全景坐标”：镜头在 scale=1 时画面就是 1920×1080。
  * 时间一律用台词引用：S.t('L02')、S.t('L02.end')、S.t('L02@关键词')，改了台词时长动画自动跟着走。
- * 动效库：cm lib 查现成的标本（Specimens.*）和组合示例，用法见 course-motion/docs/动效库用法.md
+ * 动效库：cm lib 查现成的标本（Specimens.*）和组合示例，做法见 course-motion 的 flows/make.md
  */
 
 CM.scene('main', { from: 'L01', to: 'L02', pre: 0.6, post: 1.4 }, (tl, S) => {

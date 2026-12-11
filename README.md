@@ -4,6 +4,8 @@
 
 目标是让能力一般的 agent 也能做出“跟着台词走”的动效，而不是会动的 PPT。
 
+仓库本身就是一个 skill：入口是 [SKILL.md](SKILL.md)，按手上有什么分到 `flows/` 里的分镜、制作、完善、维护四个透镜。
+
 > 开发中，接口和目录随时会变。
 
 ## 目录
@@ -14,18 +16,22 @@
 | `props/` | 道具：邮件、表格、对话窗口、区域边界等常见界面物件 |
 | `specimens/` | 动效标本：每个是一个可调用的动效亮点，带示范工程、样片和关键帧 |
 | `templates/` | 组合示例：整段台词的完整工程 |
-| `docs/` | 动效库用法、视觉底线 |
+| `flows/` | skill 的透镜：分镜、制作、完善、维护 |
 | `bin/` | 命令入口 `cm` |
+| `tests/` | 回归测试：改了引擎、道具、标本或机检后运行 `node tests/run.mjs` |
 
 ## 准备
 
-- Node.js
+- Node.js 22.12 或更高
 - Chrome 或 Edge（找不到时用环境变量 `CM_CHROME` 指定路径）
 - ffmpeg
 
 ```sh
-cd engine && npm install
+bin/cm doctor                          # 逐项检查环境，缺什么、怎么装（依赖没装时也能跑）
+npm install --prefix engine            # 装引擎依赖
 ```
+
+Windows 的命令提示符里把 `bin/cm` 换成 `bin\cm.cmd`。
 
 ## 常用命令
 
@@ -35,6 +41,7 @@ bin/cm lib press-compress              # 看一项的详情和调用写法
 bin/cm new my-proj --from lock-frame   # 从示范复制出新工程
 bin/cm preview my-proj                 # 浏览器里拖时间轴预览
 bin/cm check my-proj                   # 机检：字号、出画、压字、长时间静止等
+bin/cm rules                           # 机检哪些必须修、哪些可以写理由放行
 bin/cm render my-proj                  # 渲染到 my-proj/out/
 ```
 
@@ -42,8 +49,7 @@ bin/cm render my-proj                  # 渲染到 my-proj/out/
 
 ## 文档
 
-- [动效库用法](docs/动效库用法.md)
-- [视觉底线与系列风格（草案）](docs/视觉底线与系列风格-草案.md)
+- 怎么用：从 [SKILL.md](SKILL.md) 开始
 
 ## 第三方素材
 
