@@ -1,1 +1,3 @@
-/* 示范工程自己的样式（一般用不到：道具和标本自带样式） */
+/* 示范工程自己的样式：置顶的文件夹是“唯一能读的那一个”，比道具默认的文件块大一号，全景下也认得出 */
+.p-win-pins .p-file { height: 50px; padding: 0 18px; font-size: 26px; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.p-win-pins .p-file .p-icon { font-size: 26px; }

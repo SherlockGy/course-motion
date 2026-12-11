@@ -1,0 +1,10 @@
+/* 第 2 步单元测试用元素 */
+.u { position: absolute; font-size: 40px; font-weight: 700; color: #1f2937; white-space: nowrap; }
+.card { position: absolute; background: #ffffff; border-radius: 16px; box-shadow: 0 8px 24px rgba(14, 23, 38, 0.12); }
+.chip { position: absolute; padding: 8px 18px; border-radius: 10px; font-size: 32px; font-weight: 700; white-space: nowrap; }
+.chip.blue { background: #E8F0FF; color: #1F5FD1; }
+.chip.green { background: #12B76A; color: #fff; }
+.chip.red { background: #F0453A; color: #fff; }
+.badge { position: absolute; width: 56px; height: 56px; border-radius: 50%; background: #12B76A; }
+.zone { position: absolute; border: 3px dashed #4A8CF7; border-radius: 20px; }
+.mark { position: absolute; background: #FFE58A; border-radius: 4px; }

@@ -29,7 +29,7 @@
     "只搬一样东西（直接用 S.carry）",
     "东西是被挪走而不是复制（S.carry 是复制，来源留在原处）"
   ],
-  "from": "templates/chat-stage-relay B4–B5",
+  "from": "一段不随仓库公开的组合示例（B4–B5 两句）",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",

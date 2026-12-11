@@ -29,7 +29,7 @@
     "否定的是一条结论或一个数字（用 S.strike 或 S.rewrite）",
     "没有可以打字的地方"
   ],
-  "from": "templates/chat-stage-relay B3",
+  "from": "一段不随仓库公开的组合示例（B3 一句）",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",

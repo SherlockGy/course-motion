@@ -1,11 +1,2 @@
-/* 示范用的容器：一块“共享盘”面板，文件一行行摞在底部（道具库里没有这种容器，这里用几行样式搭） */
-.demo-drive { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; padding: 26px 28px 28px; border-radius: 24px; background: #FFFFFF; box-shadow: var(--shadow-2); }
-.demo-drive .head { display: flex; align-items: center; gap: 12px; font-size: 34px; font-weight: 700; color: var(--ink); }
-.demo-drive .head .p-icon { color: var(--accent); }
-.demo-drive .used { margin-left: auto; padding: 4px 14px; border-radius: 999px; background: var(--bad-soft); color: var(--bad); font-size: 28px; font-weight: 700; }
-.demo-drive .area { position: relative; flex: 1; margin-top: 20px; padding: 16px; border-radius: 16px; background: #F1F5F9; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; }
-.demo-drive .row { display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 22px; box-sizing: border-box; border-radius: 14px; background: #FFFFFF; box-shadow: var(--shadow-1); font-size: 30px; font-weight: 600; color: var(--ink); }
-.demo-drive .row .p-icon { color: var(--muted); }
-.demo-drive .row.is-new { background: #FFF7ED; box-shadow: inset 0 0 0 2px var(--warn); }
-.demo-drive .row.is-key { background: #EFF6FF; box-shadow: inset 0 0 0 2px var(--accent); }
-.demo-drive .row.is-key .p-icon { color: var(--accent); }
+/* 示范工程自己的样式：消息气泡比道具默认的大一号。字 26px，镜头 1.1 倍下约 29px，压之前读得清 */
+.p-wmsg { font-size: 26px; padding: 15px 18px; }
