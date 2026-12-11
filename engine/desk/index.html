@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>审片台 · course-motion</title>
+<!-- 审片台：浏览 skill 里的全部资产（只读）。由 cm desk 启动，数据每次打开都从 /api/desk.json 现读 -->
+<link rel="stylesheet" href="desk.css">
+<script src="/cm/engine/runtime/icons.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>审片台</b><span>course-motion 的全部资产 · 只读，刷新就是最新的</span></div>
+  <nav class="tabs" id="tabs">
+    <a href="#lib" data-tab="lib">动效库 <i></i></a>
+    <a href="#props" data-tab="props">道具 <i></i></a>
+    <a href="#sound" data-tab="sound">音效 <i></i></a>
+    <a href="#theme" data-tab="theme">主题色 <i></i></a>
+  </nav>
+  <a class="issues" href="#issues" id="issues-pill">维护提示 <i>…</i></a>
+</header>
+<main id="main"></main>
+<div id="overlay" class="overlay" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="desk.js"></script>
+</body>
+</html>

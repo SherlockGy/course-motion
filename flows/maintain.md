@@ -2,7 +2,7 @@
 
 ## 适用
 
-- 加或改标本、组合示例、道具、基本动作、机检、命令行
+- 加或改标本、组合示例、道具、基本动作、机检、命令行、审片台
 - 改 `SKILL.md`、`flows/` 里的透镜、`README.md`
 
 命令都在本仓库根目录下跑。开工先跑 `bin/cm doctor`，标“缺少”的项装好再动手；改完必须跑 `node tests/run.mjs`，全部通过才算完。
@@ -30,6 +30,8 @@
    - `bin/cm new specimens/<id>/demo --from _blank`，写示范的 `beats.json`、`scene.js`
    - `bin/cm check specimens/<id>/demo` 零错误，提醒改掉或写了理由放行
 4. **`meta.json`**：索引字段，照现有标本的写
+   - 必填字段以 `engine/cli/lib/desk.mjs` 的 `REQUIRED` 为准
+   - 载体 `carriers` 写道具名（`Props.win` 的 `win`），哪种载体都能用写 `any`；要的载体还没有道具，先加道具。`cm lib` 显示时自动带中文名，按中文名也筛得到
 5. **样片**：渲出后复制进 `specimens/<id>/`，改成下面的名字
    - `preview.mp4`：`bin/cm render specimens/<id>/demo`，成片在 `demo/out/video.mp4`。小物件很多、成片十几 MB 时加 `--draft --fps 60`
    - `preview-sheet.png`：`bin/cm sheet specimens/<id>/demo --every 1 --cols 4`
@@ -38,6 +40,7 @@
    - `/cm/specimens/all.js` 会自动把 `specimens/` 下的标本都拼进来
    - `specimens.test` 按目录找到新标本、查函数名；`library.test` 机检它的示范
    - 它自己的报错写法和关键时刻，照 `tests/specimens-2.test.mjs` 加测试
+   - `desk.test` 用审片台“维护提示”的同一套检查查库里每一项：缺字段、载体不是道具名、缺样片、示范工程不在、函数名对不上……有一条就失败，照它打印的提示补齐
 
 示范和效果的要求：
 
@@ -70,8 +73,18 @@
 ## 加道具、基本动作
 
 - 道具在 `props/office.js`、`props/office.css`；每个道具上面写参数和部位，`.get('部位')` 取到
+- 加了道具，在 `props/samples.js` 给它加一个示例：审片台的道具页按示例画，参数说明取它上面的注释；`desk.test` 查每个道具都有示例、都画得出来
+- 道具上面说明注释的第一句以中文名开头（例如“对话窗口（内部 AI 助手里的一个会话）：……”）：`cm lib` 和审片台显示载体时用它
 - 基本动作在 `engine/runtime/kit.js`、`engine/runtime/cm.js`；每个方法上面写清做什么、参数、返回
 - 改了被多处用到的道具或动作，先搜调用方（标本、组合示例、测试），一起改并跑测试
+
+## 改审片台
+
+- 页面在 `engine/desk/`，数据由 `engine/cli/lib/desk.mjs` 读出来
+- 只读，不随具体任务改：页面不写文件；内容一律现读库里的文件（各 `meta.json`、`props/`、`engine/sfx/index.json`、`engine/runtime/base.css`），不手抄清单
+- 筛选和 `bin/cm lib` 共用 `engine/cli/lib/library.mjs` 的 `filterLibrary`，不另写一套
+- 主题色写成 `engine/runtime/base.css` 里的 `[data-theme='名字'] { … }` 块，审片台按这个格式读
+- 改完跑 `node tests/run.mjs desk`
 
 ## 加或改机检
 
@@ -116,6 +129,7 @@
   - 设计说明的格式（分镜状态那一行、分镜表表头）：`storyboard.md` 第 9 步、`improve.md` 第 5 步，以及 `SKILL.md` 术语里的“分镜表”
   - 道具和声音的写法：`make.md` 第 3 步、`improve.md` 第 6 步
   - 环境检查那一步、“下面的 `bin/cm` 都指……”那一句、“用到的命令”表里同一条命令的那一行：各透镜
+    - 例外：`desk.md` 的环境检查只要求 Node.js 和引擎依赖两项通过，有意和其他透镜不同
 - **主文档各块不重复**：一个概念只在一块里解释
   - `SKILL.md` 里“一张图”讲透镜和产出，“术语”讲词，“分流”讲怎么选，“边界”讲不做什么
 - **放哪一层**：

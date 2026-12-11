@@ -4,7 +4,7 @@
 
 目标是让能力一般的 agent 也能做出“跟着台词走”的动效，而不是会动的 PPT。
 
-仓库本身就是一个 skill：入口是 [SKILL.md](SKILL.md)，按手上有什么分到 `flows/` 里的分镜、制作、完善、维护四个透镜。
+仓库本身就是一个 skill：入口是 [SKILL.md](SKILL.md)，按手上有什么分到 `flows/` 里的分镜、制作、完善、审片台、维护五个透镜。
 
 > 开发中，接口和目录随时会变。
 
@@ -12,11 +12,11 @@
 
 | 目录 | 内容 |
 |---|---|
-| `engine/` | 引擎：命令行 `cli/`、运行时 `runtime/`、字体、音效 |
+| `engine/` | 引擎：命令行 `cli/`、运行时 `runtime/`、审片台页面 `desk/`、字体、音效 |
 | `props/` | 道具：邮件、表格、对话窗口、区域边界等常见界面物件 |
 | `specimens/` | 动效标本：每个是一个可调用的动效亮点，带示范工程、样片和关键帧 |
 | `templates/` | 组合示例：整段台词的完整工程 |
-| `flows/` | skill 的透镜：分镜、制作、完善、维护 |
+| `flows/` | skill 的透镜：分镜、制作、完善、审片台、维护 |
 | `bin/` | 命令入口 `cm` |
 | `tests/` | 回归测试：改了引擎、道具、标本或机检后运行 `node tests/run.mjs` |
 
@@ -36,6 +36,7 @@ Windows 的命令提示符里把 `bin/cm` 换成 `bin\cm.cmd`。
 ## 常用命令
 
 ```sh
+bin/cm desk                            # 审片台：浏览器里看全部动效、道具、音效、主题色（只读）
 bin/cm lib --q 压缩                    # 按台词关键词查动效库
 bin/cm lib press-compress              # 看一项的详情和调用写法
 bin/cm new my-proj --from lock-frame   # 从示范复制出新工程

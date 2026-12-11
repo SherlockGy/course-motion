@@ -8,6 +8,7 @@ import { mixAudio, voiceReport, MIX, DEFAULT_BGM, VOICE_TOLERANCE } from './lib/
 import { loadLibrary, printList, printDetail, projectSource } from './lib/library.mjs';
 import { loadCheckCodes, printRules } from './lib/codes.mjs';
 import { runDoctor, printDoctor } from './lib/doctor.mjs';
+import { startDesk } from './lib/desk.mjs';
 
 // 要开浏览器的模块（依赖 puppeteer-core）用到时才引入：依赖还没装好时，doctor、rules、lib、new、sfx 仍能用
 let launch, openProject, renderVideo, projectFingerprint, run, makeSheet, makeStill, defaultTimes, checkProject;
@@ -34,6 +35,7 @@ function printHelp() {
   cm lib [--shape 形状] [--carrier 载体] [--q 关键词] [--kind specimen|template]
                                            查动效库：列出标本和组合示例，可按形状、载体、关键词筛
   cm lib <id>                              看一项的详情：亮点、角色、调用写法、适用与不适用、样片位置
+  cm desk [--port 5174]                    审片台：浏览器里看库里全部资产（动效样片、道具、音效、主题色）和维护提示，只读
   cm new <工程目录> --from <id>            从标本示范或组合示例复制出一个新工程（只复制，不改库里的东西）
                                            空白起步用 --from _blank；旧写法 --template <模板名> 仍可用
   cm preview <工程目录> [--port 5173]       本地预览，浏览器打开后可拖动时间轴
@@ -247,6 +249,35 @@ async function main() {
   }
 
   if (cmd === 'rules') return printRules(loadCheckCodes());
+
+  // 审片台：不需要工程目录；一直运行到 Ctrl+C
+  if (cmd === 'desk') {
+    const port = +(args.port || 5174);
+    let srv;
+    try {
+      srv = await startDesk({ port });
+    } catch (e) {
+      if (e.code !== 'EADDRINUSE') throw e;
+      // 占着端口的就是审片台：直接给地址（页面每次打开都现读库里的文件，开着的那个看到的也是最新的）
+      const opened = `http://127.0.0.1:${port}`;
+      const isDesk = await fetch(`${opened}/api/desk.json`, { signal: AbortSignal.timeout(5000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => Array.isArray(d?.library))
+        .catch(() => false);
+      if (isDesk) {
+        console.log(`审片台已经开着，地址：${opened}/  （不是这次启动的，用完不用停）`);
+        return;
+      }
+      console.error(`端口 ${port} 被别的程序占着：加 --port ${port + 1} 换一个端口再跑`);
+      process.exit(1);
+    }
+    console.log(`审片台地址：${srv.url}/  （只读，每次打开都是最新的；Ctrl+C 结束）`);
+    // 道具和主题色页要用引擎依赖里的 gsap 画；没装时动效库、音效照常能看，只是那两页画不出来
+    if (!fs.existsSync(path.join(ENGINE_ROOT, 'node_modules/gsap/dist/gsap.min.js'))) {
+      console.error('提醒：引擎依赖还没装，“道具”“主题色”两页会画不出来。先跑 bin/cm doctor，按它说的装好再刷新页面');
+    }
+    return;
+  }
 
   if (cmd === 'sfx') {
     const lib = JSON.parse(fs.readFileSync(path.join(ENGINE_ROOT, 'sfx/index.json'), 'utf8'));

@@ -40,14 +40,44 @@ export function loadLibrary() {
 const KIND_NAME = { specimen: '标本', template: '组合示例' };
 const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
 
-// 筛选：--kind、--shape、--carrier（标本写 any 的任何载体都算）、--q（在标题、亮点、台词信号、适用场景、形状里找）
+/** 道具说明：props/office.js 里每个道具上面那段注释（去掉星号），按道具名给出 */
+export function readPropDocs() {
+  const file = path.join(SKILL_ROOT, 'props', 'office.js');
+  const src = fs.readFileSync(file, 'utf8');
+  const docs = {};
+  const re = /\/\*\*([\s\S]*?)\*\/\s*\n\s{4}([a-z]\w*)\(/g;
+  let m;
+  while ((m = re.exec(src))) {
+    docs[m[2]] = m[1].split('\n').map((l) => l.replace(/^\s*\*\s?/, '').trimEnd()).join('\n').trim();
+  }
+  return { file, docs };
+}
+
+/**
+ * 载体词：meta.json 的 carriers 写道具名（Props.win 的 win），制作时直接对应要用的道具；any 表示哪种载体都能用
+ * 返回 道具名 → 中文名（说明注释第一句：“对话窗口（内部 AI 助手里的一个会话）……” → “对话窗口”）
+ * part 是取部位的工具，不是载体
+ */
+export function carrierNames() {
+  const { docs } = readPropDocs();
+  return Object.fromEntries(Object.entries(docs).filter(([k]) => k !== 'part').map(([k, d]) => [k, (d.split('\n')[0].split(/[：（。(:]/)[0] || k).trim()]));
+}
+
+/** 载体词给人看的写法：“对话窗口（win）”；any 写成“任意载体” */
+export function carrierLabel(c, names = carrierNames()) {
+  if (c === 'any') return '任意载体';
+  return names[c] ? `${names[c]}（${c}）` : c;
+}
+
+// 筛选：--kind、--shape、--carrier（道具名或中文名都认，例如 win、对话窗口、窗口；写 any 的任何载体都算）、--q（在标题、亮点、台词信号、适用场景、形状里找）
 export function filterLibrary(items, { kind, shape, carrier, q } = {}) {
+  const names = carrier ? carrierNames() : {};
   return items.filter((it) => {
     if (kind && it.kind !== kind) return false;
     if (shape && !arr(it.shapes).some((s) => s.includes(shape))) return false;
     if (carrier) {
       const cs = arr(it.carriers);
-      if (!cs.includes('any') && !cs.some((c) => c.includes(carrier))) return false;
+      if (!cs.includes('any') && !cs.some((c) => c.includes(carrier) || (names[c] || '').includes(carrier))) return false;
     }
     if (q) {
       const hay = [it.id, it.title, it.idea, it.tone, ...arr(it.signals), ...arr(it.fits), ...arr(it.shapes)].join(' ');
@@ -66,13 +96,15 @@ export function printList(items, filters) {
   // 不带筛选时列出现有的形状词和载体词，筛选时照着用
   if (!fdesc) {
     const uniq = (k) => [...new Set(items.flatMap((i) => arr(i[k])))].filter((v) => v !== 'any');
+    const names = carrierNames();
     console.log(`形状词：${uniq('shapes').join('、')}（--shape 写其中一段就行，例如 --shape 边界）`);
-    console.log(`载体词：${uniq('carriers').join('、')}（标本写“任意载体”的，按任何载体筛都会列出）\n`);
+    console.log(`载体词：${uniq('carriers').map((c) => carrierLabel(c, names)).join('、')}（--carrier 写道具名或中文名都行，例如 --carrier 对话窗口；写“任意载体”的，按任何载体筛都会列出）\n`);
   }
   if (!shown.length) {
     console.log('没有命中。去掉一个筛选条件再试，或用 --q 换个说法；都没有就走“原创”：用动作自己搭（标本只当启发）');
     return;
   }
+  const names = carrierNames();
   for (const kind of ['specimen', 'template']) {
     const group = shown.filter((i) => i.kind === kind);
     if (!group.length) continue;
@@ -81,7 +113,7 @@ export function printList(items, filters) {
       : '【组合示例】整段示范：看几个动作、标本怎么在一件载体上接成一段');
     for (const it of group) {
       const shapes = arr(it.shapes).join('、');
-      const carriers = arr(it.carriers).map((c) => (c === 'any' ? '任意载体' : c)).join('、');
+      const carriers = arr(it.carriers).map((c) => carrierLabel(c, names)).join('、');
       const dur = it.kind === 'template' ? (it.duration ? `${it.duration} 秒` : '') : it.duration || '';
       console.log(`  ${it.id.padEnd(20)} ${it.title}`);
       console.log(`  ${''.padEnd(20)} 形状：${shapes || '—'}｜载体：${carriers || '—'}${dur ? `｜时长：${dur}` : ''}`);
@@ -105,7 +137,8 @@ export function printDetail(items, id) {
   if (it.idea) console.log(`\n亮点：${it.idea}`);
   if (it.tone) console.log(`\n语气：${it.tone}`);
   console.log(`\n形状：${arr(it.shapes).join('、') || '—'}`);
-  console.log(`载体：${arr(it.carriers).map((c) => (c === 'any' ? '任意载体' : c)).join('、') || '—'}`);
+  const names = carrierNames();
+  console.log(`载体：${arr(it.carriers).map((c) => carrierLabel(c, names)).join('、') || '—'}`);
   if (it.needs) console.log(`载体上要有：${it.needs}`);
   if (it.signals) console.log(`台词信号：${arr(it.signals).join(' / ')}`);
   if (it.duration) console.log(`时长：${it.kind === 'template' ? it.duration + ' 秒' : it.duration}`);

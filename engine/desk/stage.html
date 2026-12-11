@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>审片台 · 道具画布</title>
+<!-- 审片台里画道具的画布：和视频工程加载同一套引擎和道具，画出来的样子和成片里一样 -->
+<link rel="stylesheet" href="/cm/engine/runtime/base.css">
+<link rel="stylesheet" href="/cm/props/office.css">
+<style>
+  /* 部位高亮框：鼠标停在部位名字上时框出那一块 */
+  #stage-hl { position: absolute; display: none; border: 4px solid #FF8A1F; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(14, 23, 38, 0.18); pointer-events: none; z-index: 10; }
+  #stage-host { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .stage-sub { position: absolute; }
+</style>
+<script src="/cm/vendor/gsap.js"></script>
+<script src="/cm/vendor/MotionPathPlugin.js"></script>
+<script src="/cm/engine/runtime/icons.js"></script>
+<script src="/cm/engine/runtime/cm.js"></script>
+<script src="/cm/engine/runtime/kit.js"></script>
+<script src="/cm/props/office.js"></script>
+<script src="/cm/props/samples.js"></script>
+</head>
+<body>
+<div id="cm-frame">
+  <div id="cm-bg"><div class="cm-glow"></div></div>
+  <div id="stage-host"></div>
+  <div id="stage-hl"></div>
+</div>
+<script src="stage.js"></script>
+</body>
+</html>

@@ -16,8 +16,8 @@
     "搬到……上"
   ],
   "carriers": [
-    "浏览器窗口",
-    "手机",
+    "browser",
+    "phone",
     "any"
   ],
   "needs": "from 已在画面上；to 先摆在最终位置（标本会先藏好它）。两者都要有底色或边框，外框差别越大越好看（横变竖、大变小）。网页、手机用道具 Props.browser、Props.phone（示范里的待办应用界面是 demo/style.css 里搭的，可以照着换内容）",

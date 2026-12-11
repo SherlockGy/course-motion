@@ -56,11 +56,14 @@ function safeJoin(root, rel) {
 }
 
 /**
- * 启动服务。handlers 可注入自定义接口（审片台写回决策用）：{ 'POST /api/x': (req, res, body) => {} }
+ * 启动服务。handlers 可注入自定义接口（审片台用）：{ 'GET /api/x': (req, res, body, url) => {} }
+ * cacheable：地址匹配这个正则的文件允许浏览器缓存一天（审片台缓存字体、GSAP：十几个道具画布共用，不缓存会重复读十几遍）；
+ * 其余一律不缓存，改了工程刷新就能看到
  */
-export function startServer(projectDir, { port = 0, host = '127.0.0.1', handlers = {}, extraRoutes = {} } = {}) {
+export function startServer(projectDir, { port = 0, host = '127.0.0.1', handlers = {}, extraRoutes = {}, cacheable = null } = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
+    const cache = cacheable && cacheable.test(url.pathname) ? 'max-age=86400' : 'no-store';
     const key = `${req.method} ${url.pathname}`;
     if (handlers[key]) {
       let body = '';
@@ -91,12 +94,12 @@ export function startServer(projectDir, { port = 0, host = '127.0.0.1', handlers
       const end = m[2] ? parseInt(m[2], 10) : stat.size - 1;
       res.writeHead(206, {
         'Content-Type': type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes',
-        'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Cache-Control': 'no-store',
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Cache-Control': cache,
       });
       fs.createReadStream(file, { start, end }).pipe(res);
       return;
     }
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size, 'Accept-Ranges': 'bytes', 'Cache-Control': cache });
     fs.createReadStream(file).pipe(res);
   });
   // 端口被占等监听错误交给调用方处理（不处理时 Node 会直接打出报错栈退出）

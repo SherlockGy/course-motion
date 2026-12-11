@@ -2,6 +2,7 @@
   "id": "boundary-cross",
   "title": "边界：越界与守住",
   "shapes": ["边界：拦住 / 打通", "流动传递", "改造前后"],
+  "carriers": ["zone", "chat", "sheet"],
   "props": ["zone", "sheet", "chat", "server", "packet", "cursor", "note"],
   "tone": "警示 → 给出正确做法",
   "beats": 5,
