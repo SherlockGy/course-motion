@@ -99,7 +99,9 @@ export function startServer(projectDir, { port = 0, host = '127.0.0.1', handlers
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
     fs.createReadStream(file).pipe(res);
   });
-  return new Promise((resolve) => {
+  // 端口被占等监听错误交给调用方处理（不处理时 Node 会直接打出报错栈退出）
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
     server.listen(port, host, () => {
       const addr = server.address();
       resolve({ server, url: `http://${host}:${addr.port}`, close: () => new Promise((r) => server.close(r)) });

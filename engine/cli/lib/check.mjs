@@ -272,6 +272,17 @@ function probe(FAINT, READABLE, now) {
   // 此刻在时间窗口内的必读声明（动作指着的字）
   const activeReads = (window.CM?.state?.reads || []).filter((p) => p.from != null && now >= p.from - 1e-6 && now <= p.to + 1e-6);
   const texts = [];
+  // 字形的上下沿：文字的排版框比字形高，上下各有一段空白（字体行高减实际字形）。
+  // 用画布量这段文字实际的字形高度，把排版框上下各收掉这一段；sy 是纵向累计缩放
+  const inkCtx = document.createElement('canvas').getContext('2d');
+  const inkBox = (el, txt, r, sy) => {
+    const cs = getComputedStyle(el);
+    inkCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const m = inkCtx.measureText(txt);
+    const top = Math.max(0, m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) * sy;
+    const bottom = Math.max(0, m.fontBoundingBoxDescent - m.actualBoundingBoxDescent) * sy;
+    return { left: r.left, right: r.right, top: r.top + top, bottom: r.bottom - bottom };
+  };
   const walker = document.createTreeWalker(document.getElementById('cm-scenes'), NodeFilter.SHOW_TEXT);
   const seen = new Set();
   let n;
@@ -322,11 +333,15 @@ function probe(FAINT, READABLE, now) {
     let overN = 0;
     let glyphBy = null;
     let vis = { ...r };
+    // inner 只算容器的裁切，不算画框（#cm-frame 也是 overflow: hidden）：用来分清“被容器裁掉”和“被画框切掉”
+    let inner = { ...r };
+    const cut2 = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
     for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
       const cs = getComputedStyle(e);
       if (cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
         const b = e.getBoundingClientRect();
-        vis = { left: Math.max(vis.left, b.left), top: Math.max(vis.top, b.top), right: Math.min(vis.right, b.right), bottom: Math.min(vis.bottom, b.bottom) };
+        vis = cut2(vis, b);
+        if (e.id !== 'cm-frame') inner = cut2(inner, b);
       }
     }
     const area = (x) => Math.max(0, x.right - x.left) * Math.max(0, x.bottom - x.top);
@@ -344,6 +359,14 @@ function probe(FAINT, READABLE, now) {
       for (let i = 0; i < xs.length && !glyphBy; i++) if (hits[i]) { const g = glyphAt(el, xs[i], cy); if (g) glyphBy = describe(g); }
     }
 
+    // 画框边上只露出一小截：容器没裁它，是画框把大半截切掉了（例如推近后左边缘露出半个“%”）。
+    // 这一小截读不了，不算可读字（clipped 照旧为真），但看得见，出画检查要报。
+    // 上下方向按字形算：排版框进画几像素时，进来的可能只是字形上下的空白
+    let sliver = false;
+    if ((clip === 'mask' || clip === 'offscreen') && area(inner) >= 0.5 * area(r)) {
+      const v = cut2(vis, inkBox(el, txt, r, sy));
+      sliver = v.right - v.left >= 2 && v.bottom - v.top >= 2;
+    }
     texts.push({
       id: idOf(el),
       text: txt.slice(0, 40), chars: txt.length,
@@ -352,7 +375,7 @@ function probe(FAINT, READABLE, now) {
       // 指着它的动作、被指的元素（报告按被指的元素合并：一行字常拆成几个文字节点）
       pointedBy: pointed ? pointed.by : null, pointedKey: pointed ? idOf(pointed.el) : null,
       pointedText: pointed ? pointed.el.textContent.replace(/\s+/g, '').slice(0, 30) : null,
-      op: +op.toFixed(2), clipped: !!clip, clip, coveredBy, overBy, overN, glyphBy,
+      op: +op.toFixed(2), clipped: !!clip, clip, sliver, coveredBy, overBy, overN, glyphBy,
       // 倾斜角（度）；声明过有意倾斜的记为 null
       rot: el.closest('[data-cm-tilt]') ? null : +((ang * 180) / Math.PI).toFixed(1),
       edge: clip ? null : edgeCross(el, vis),
@@ -884,13 +907,15 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     //    按元素逐段报；飞行、推镜途中的瞬间不报。淡到半透明也照样检查：只有基本看不见（透明度低于 FAINT）才不算
     const hasSubs = (info.subs || []).length > 0;
     for (const recs of tr.values()) {
-      const cut = (r, k) => !r.x.ui && !r.x.clipped && !r.x.inFrame && !r.x.bleed && !changing(recs, k, (x) => x.box, 4);
+      // 被画框切掉：大半在画内、边上切掉一点；或者大半在画外、边上露出一小截（sliver）
+      const cut = (r, k) => !r.x.ui && !r.x.bleed && ((!r.x.clipped && !r.x.inFrame) || r.x.sliver) && !changing(recs, k, (x) => x.box, 4);
       for (const run of runsOf(recs, cut)) {
         if (span(run) < MIN_SPAN) continue;
         const x = run.recs[0].x;
         const minOp = Math.min(...run.recs.map((r) => r.x.op));
         const faint = minOp < READABLE ? `（透明度 ${minOp}，淡出不等于出画：让位的元素要么完整留在画内，要么完全出画）` : '';
-        add('text_out_of_frame', run.from, `「${x.text}」在 ${range(run)}被画框切掉，位置 ${x.box.join(',')}${faint}。确实要冲出画框（例如巨大的字）：S.declare(元素, 'bleed', '为哪句台词、为什么')`);
+        const bit = x.sliver ? '（大半截已在画外，只在画框边上露出一小截：要么整个出画，要么整个留在画内）' : '';
+        add('text_out_of_frame', run.from, `「${x.text}」在 ${range(run)}被画框切掉，位置 ${x.box.join(',')}${bit}${faint}。确实要冲出画框（例如巨大的字）：S.declare(元素, 'bleed', '为哪句台词、为什么')`);
       }
       if (!hasSubs) continue;
       const inBand = (r, k) => !r.x.ui && !r.x.clipped && r.x.inFrame && r.x.inBand && !changing(recs, k, (x) => x.box, 4);

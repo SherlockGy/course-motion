@@ -1,22 +1,9 @@
 // 无头浏览器：打开视频工程页面，等待运行时就绪
-import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
-// 按平台查找本机 Chrome / Edge；也可用环境变量 CM_CHROME 指定
-export function findChrome() {
-  const cands = [
-    process.env.CM_CHROME,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-  ].filter(Boolean);
-  const hit = cands.find((p) => fs.existsSync(p));
-  if (!hit) throw new Error('找不到 Chrome，请用环境变量 CM_CHROME 指定浏览器路径');
-  return hit;
-}
+// Chrome 查找在 chrome.mjs（只用 Node 内置模块，cm doctor 在依赖没装好时也能用）
+import { findChrome } from './chrome.mjs';
+export { findChrome };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

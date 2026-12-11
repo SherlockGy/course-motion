@@ -4,16 +4,33 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { startServer, SKILL_ROOT, ENGINE_ROOT } from './lib/server.mjs';
-import { launch, openProject } from './lib/browser.mjs';
-import { renderVideo, projectFingerprint, run } from './lib/render.mjs';
-import { makeSheet, makeStill, defaultTimes } from './lib/sheet.mjs';
-import { checkProject } from './lib/check.mjs';
 import { mixAudio, voiceReport, MIX, DEFAULT_BGM, VOICE_TOLERANCE } from './lib/audio.mjs';
 import { loadLibrary, printList, printDetail, projectSource } from './lib/library.mjs';
+import { loadCheckCodes, printRules } from './lib/codes.mjs';
+import { runDoctor, printDoctor } from './lib/doctor.mjs';
+
+// 要开浏览器的模块（依赖 puppeteer-core）用到时才引入：依赖还没装好时，doctor、rules、lib、new、sfx 仍能用
+let launch, openProject, renderVideo, projectFingerprint, run, makeSheet, makeStill, defaultTimes, checkProject;
+async function loadBrowserModules() {
+  try {
+    ({ launch, openProject } = await import('./lib/browser.mjs'));
+    ({ renderVideo, projectFingerprint, run } = await import('./lib/render.mjs'));
+    ({ makeSheet, makeStill, defaultTimes } = await import('./lib/sheet.mjs'));
+    ({ checkProject } = await import('./lib/check.mjs'));
+  } catch (e) {
+    if (e.code === 'ERR_MODULE_NOT_FOUND') {
+      console.error('引擎依赖还没装好（' + String(e.message).split('\n')[0] + '）。先运行 cm doctor，按提示装好再试');
+      process.exit(1);
+    }
+    throw e;
+  }
+}
 
 function printHelp() {
   console.log(`课程动效命令行
 
+  cm doctor                                检查环境（Node、引擎依赖、浏览器、ffmpeg、磁盘），缺什么、怎么装
+  cm rules                                 列出机检两层：哪些必须修，哪些可以写理由放行、怎么放行
   cm lib [--shape 形状] [--carrier 载体] [--q 关键词] [--kind specimen|template]
                                            查动效库：列出标本和组合示例，可按形状、载体、关键词筛
   cm lib <id>                              看一项的详情：亮点、角色、调用写法、适用与不适用、样片位置
@@ -148,9 +165,16 @@ async function main() {
     // 只复制工程本身：库里示范工程跑过 check、render 留下的 out/、分段工作目录不带过去
     const skip = (p) => { const rel = path.relative(src, p).split(path.sep)[0]; return rel === 'out' || rel.startsWith('.render-'); };
     fs.cpSync(src, dir, { recursive: true, filter: (p) => !skip(p) });
-    console.log(`已从「${tpl}」创建工程：${dir}\n下一步：改 beats.json 的台词，按 scene.js 开头注释改 CONFIG 和动作，然后 cm check、cm sheet 看帧条`);
+    console.log(`已从「${tpl}」创建工程：${dir}\n下一步按 course-motion 透镜里的步骤做（做视频时：分镜确认前只写 beats.json 和 设计说明.md，确认后再改 scene.js）`);
     return;
   }
+
+  if (cmd === 'doctor') {
+    const ok = printDoctor(await runDoctor());
+    process.exit(ok ? 0 : 1);
+  }
+
+  if (cmd === 'rules') return printRules(loadCheckCodes());
 
   if (cmd === 'sfx') {
     const lib = JSON.parse(fs.readFileSync(path.join(ENGINE_ROOT, 'sfx/index.json'), 'utf8'));
@@ -165,10 +189,18 @@ async function main() {
   }
 
   const dir = projectDir(args._[0]);
+  if (cmd !== 'preview') await loadBrowserModules();
   const out = (name) => withParent(path.resolve(args.o || path.join(dir, 'out', name)));
 
   if (cmd === 'preview') {
-    const srv = await startServer(dir, { port: +(args.port || 5173) });
+    const port = +(args.port || 5173);
+    let srv;
+    try {
+      srv = await startServer(dir, { port });
+    } catch (e) {
+      if (e.code === 'EADDRINUSE') { console.error(`端口 ${port} 已被占用（可能已经开着一个预览）：加 --port ${port + 1} 换一个端口再试`); process.exit(1); }
+      throw e;
+    }
     console.log(`预览地址：${srv.url}/index.html  （Ctrl+C 结束）`);
     return;
   }
