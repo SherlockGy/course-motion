@@ -16,8 +16,13 @@ const READABLE = 0.35;
 const MIN_SPAN = 0.4;
 // 静止分两档（秒）：完全不动（和交付前 media-tools 体检的“真死帧”同一标准）超过 2.5 秒就提醒；
 // 有一点点动（慢推、轻微漂移）但几乎不变的，超过 5 秒才提醒
-const STATIC_DEAD = 2.5;
-const STATIC_NEAR = 5;
+export const STATIC_DEAD = 2.5;
+export const STATIC_NEAR = 5;
+// 判静止的像素口径，cm check 和 cm sheet 读视频文件（engine/cli/lib/video.mjs）共用：
+// 只看字幕带以上（上面 930/1080），缩成 w×h 的缩略图比相邻两帧
+//   完全不动：只看 band 这一段高度（避开顶部和字幕带），任一颜色通道差超过 deadDelta 的像素占比低于 deadArea
+//   几乎不变：灰度差超过 nearDelta 的像素占比低于 nearArea
+export const STILL_PIX = { w: 192, h: 93, clipH: 930, band: [0.08, 0.84], deadDelta: 6, deadArea: 0.0005, nearDelta: 10, nearArea: 0.004 };
 // 构图偏移持续这么久才报（秒）：短暂的偏移通常是在等后面的元素进场
 const COMPOSITION_SPAN = 1.5;
 
@@ -715,10 +720,11 @@ function continues(a, b) {
 }
 
 // 在页面里执行：把缩略图和纯背景图缩到 192×93 的灰度，算相邻帧变化面积（判断静止）和内容上下边界（判断构图）
-async function analyzeThumbs(frames, bg) {
+// P 是 STILL_PIX（在页面里执行的函数拿不到模块里的常量，作为参数传进来）
+async function analyzeThumbs(frames, bg, P) {
   const load = (b64) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/jpeg;base64,' + b64; });
-  const CW = 192;
-  const CH = 93;
+  const CW = P.w;
+  const CH = P.h;
   const c = document.createElement('canvas');
   c.width = CW; c.height = CH;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -741,15 +747,15 @@ async function analyzeThumbs(frames, bg) {
     let changed = 0;
     // 完全不动：和体检同一口径——只看上 8% 到 84% 这一带（避开顶部和字幕带），任一颜色通道差超过 6 的像素算动了
     let moved = 0;
-    const y0 = Math.round(CH * 0.08);
-    const y1 = Math.round(CH * 0.84);
+    const y0 = Math.round(CH * P.band[0]);
+    const y1 = Math.round(CH * P.band[1]);
     const curRgb = rgb.slice();
     if (prev) for (let i = 0; i < cur.length; i++) {
-      if (Math.abs(cur[i] - prev[i]) > 10) changed++;
+      if (Math.abs(cur[i] - prev[i]) > P.nearDelta) changed++;
       const y = Math.floor(i / CW);
       if (y < y0 || y >= y1) continue;
       const k = i * 4;
-      if (Math.max(Math.abs(curRgb[k] - prevRgb[k]), Math.abs(curRgb[k + 1] - prevRgb[k + 1]), Math.abs(curRgb[k + 2] - prevRgb[k + 2])) > 6) moved++;
+      if (Math.max(Math.abs(curRgb[k] - prevRgb[k]), Math.abs(curRgb[k + 1] - prevRgb[k + 1]), Math.abs(curRgb[k + 2] - prevRgb[k + 2])) > P.deadDelta) moved++;
     }
     // 和纯背景差别明显的像素算“有内容”；一行里至少 3 个这样的像素算这一行有内容
     let ink = 0;
@@ -761,7 +767,7 @@ async function analyzeThumbs(frames, bg) {
       ink += row;
       if (row >= 3) { if (top < 0) top = y; bottom = y; }
     }
-    res.push({ diff: prev ? changed / cur.length : 1, dead: prev ? moved / (CW * (y1 - y0)) < 0.0005 : false, ink: ink / cur.length, top, bottom, rows: CH });
+    res.push({ diff: prev ? changed / cur.length : 1, dead: prev ? moved / (CW * (y1 - y0)) < P.deadArea : false, ink: ink / cur.length, top, bottom, rows: CH });
     prev = cur;
     prevRgb = curRgb;
   }
@@ -808,7 +814,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
 
     const samples = [];
     const thumbs = [];
-    const clip = { x: 0, y: 0, width: 1920, height: 930 };
+    const clip = { x: 0, y: 0, width: 1920, height: STILL_PIX.clipH };
     for (let t = 0; t <= info.duration; t += step) {
       await seek(page, t);
       samples.push({ t, ...(await page.evaluate(probe, FAINT, READABLE, t)) });
@@ -1049,7 +1055,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     if (!early.some((s) => s.texts.some((x) => x.op >= READABLE))) reportSpan('opening_empty', 0, 1.5, `前 1.5 秒画面没有任何文字或道具文字，观众不知道在看什么${hint('opening_empty')}`);
 
     // 8. 缩略图分析：长时间静止、构图重心偏移
-    const th = await page.evaluate(analyzeThumbs, thumbs.map((x) => Buffer.from(x.buf).toString('base64')), Buffer.from(bgBuf).toString('base64'));
+    const th = await page.evaluate(analyzeThumbs, thumbs.map((x) => Buffer.from(x.buf).toString('base64')), Buffer.from(bgBuf).toString('base64'), STILL_PIX);
 
     // 8a. 长时间静止，作者没有声明“有意静止”时提醒。分两档：
     //     完全不动超过 STATIC_DEAD 秒（交付前体检会报“真死帧”的那种，渲染前就拦住，免得渲完再重渲）；
@@ -1068,7 +1074,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     };
     // 和体检一样，满 2.5 秒就算（留一点浮点余量）
     const deadRuns = stillRuns((d) => d.dead).filter(([a, b]) => b - a >= STATIC_DEAD - 1e-6);
-    const nearRuns = stillRuns((d) => d.diff < 0.004).filter(([a, b]) => b - a > STATIC_NEAR);
+    const nearRuns = stillRuns((d) => d.diff < STILL_PIX.nearArea).filter(([a, b]) => b - a > STATIC_NEAR);
     const tail = '如果是有意停留，用 S.hold() 声明理由；不要加装饰动画来躲这条检查';
     for (const [a, b] of deadRuns) add('static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 完全不动（${(b - a).toFixed(1)} 秒），交付前体检会报死帧。给这段加一个跟着台词走的动作（例如慢慢推近正在讲的东西）；${tail}`);
     for (const [a, b] of nearRuns) {

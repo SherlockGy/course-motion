@@ -41,6 +41,8 @@ bin/cm lib press-compress              # 看一项的详情和调用写法
 bin/cm new my-proj --from lock-frame   # 从示范复制出新工程
 bin/cm preview my-proj                 # 浏览器里拖时间轴预览
 bin/cm check my-proj                   # 机检：字号、出画、压字、长时间静止等
+bin/cm sheet my-proj                   # 帧条：每句台词取几帧拼成一张图
+bin/cm sheet 旧课程.mp4                # 看没有工程的成片：均匀抽帧，列出长时间不动的段落
 bin/cm rules                           # 机检哪些必须修、哪些可以写理由放行
 bin/cm render my-proj                  # 渲染到 my-proj/out/
 ```

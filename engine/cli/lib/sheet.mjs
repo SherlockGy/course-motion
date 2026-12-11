@@ -42,33 +42,44 @@ export async function captureFrames(baseUrl, times, { width = 640 } = {}) {
 export async function makeSheet(baseUrl, times, out, { cols = 4, cellW = 600, title = '' } = {}) {
   const { shots, info, browser } = await captureFrames(baseUrl, times);
   try {
-    const cellH = Math.round((cellW * 9) / 16);
     const beatAt = (t) => info.beats.find((b) => t >= b.start - 0.15 && t < b.end + 0.3);
     const cuesNear = (t) => info.cues.filter((c) => Math.abs(c.t - t) < 0.2).map((c) => c.type);
     const cells = shots.map((s) => {
       const b = beatAt(s.t);
       const cues = cuesNear(s.t);
-      return `<div class="c"><img src="data:image/jpeg;base64,${s.data}"><div class="m"><b>${s.t.toFixed(2)}s</b>${b ? `<i>${b.id}</i><span>${escapeHtml(b.text.slice(0, 26))}</span>` : '<span class="n">（台词间隙）</span>'}${cues.length ? `<em>♪ ${cues.join(' ')}</em>` : ''}</div></div>`;
-    }).join('');
-    const html = `<!doctype html><meta charset="utf-8"><style>
-      body{margin:0;background:#1b2230;font-family:'PingFang SC','Noto Sans SC',sans-serif;color:#e8edf5}
-      h1{font-size:22px;font-weight:600;margin:18px 20px 6px}
-      .g{display:grid;grid-template-columns:repeat(${cols},${cellW}px);gap:14px;padding:14px 20px 20px}
-      .c img{width:${cellW}px;height:${cellH}px;display:block;border-radius:4px}
-      .m{font-size:15px;line-height:1.4;padding:6px 2px 0;display:flex;gap:8px;align-items:baseline;white-space:nowrap;overflow:hidden}
-      .m b{color:#fff}.m i{font-style:normal;color:#7fb6ff}.m span{color:#aab4c3;overflow:hidden;text-overflow:ellipsis}.m .n{color:#6b7686}
-      .m em{font-style:normal;color:#ffc36b;margin-left:auto}
-    </style><h1>${escapeHtml(title)}</h1><div class="g">${cells}</div>`;
-    const page = await browser.newPage();
-    const rows = Math.ceil(shots.length / cols);
-    const w = cols * cellW + (cols - 1) * 14 + 40;
-    const h = rows * (cellH + 34) + (rows - 1) * 14 + 34 + 60;
-    await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
-    await page.setContent(html);
-    await page.screenshot({ path: out, type: out.endsWith('.png') ? 'png' : 'jpeg', fullPage: true });
+      const meta = `<b>${s.t.toFixed(2)}s</b>${b ? `<i>${b.id}</i><span>${escapeHtml(b.text.slice(0, 26))}</span>` : '<span class="n">（台词间隙）</span>'}${cues.length ? `<em>♪ ${cues.join(' ')}</em>` : ''}`;
+      return { data: s.data, meta };
+    });
+    await layoutSheet(browser, cells, out, { cols, cellW, title });
   } finally {
     await browser.close();
   }
+}
+
+/**
+ * 把截好的帧拼成一张帧条图。cells 每项 { data: JPEG 的 base64, meta: 格子下面那一行标注的 HTML }
+ * 标注里可用的样式：b 时间（白）、i 台词编号（蓝）、span 台词（灰）、span.n 弱提示、em 靠右的提示（橙）
+ * 格子按 16:9 排；画面比例不同（例如竖屏视频）时整张放进格子里，两边留黑
+ */
+export async function layoutSheet(browser, cells, out, { cols = 4, cellW = 600, title = '' } = {}) {
+  const cellH = Math.round((cellW * 9) / 16);
+  const body = cells.map((c) => `<div class="c"><img src="data:image/jpeg;base64,${c.data}"><div class="m">${c.meta}</div></div>`).join('');
+  const html = `<!doctype html><meta charset="utf-8"><style>
+    body{margin:0;background:#1b2230;font-family:'PingFang SC','Noto Sans SC',sans-serif;color:#e8edf5}
+    h1{font-size:22px;font-weight:600;margin:18px 20px 6px}
+    .g{display:grid;grid-template-columns:repeat(${cols},${cellW}px);gap:14px;padding:14px 20px 20px}
+    .c img{width:${cellW}px;height:${cellH}px;display:block;border-radius:4px;object-fit:contain;background:#000}
+    .m{font-size:15px;line-height:1.4;padding:6px 2px 0;display:flex;gap:8px;align-items:baseline;white-space:nowrap;overflow:hidden}
+    .m b{color:#fff}.m i{font-style:normal;color:#7fb6ff}.m span{color:#aab4c3;overflow:hidden;text-overflow:ellipsis}.m .n{color:#6b7686}
+    .m em{font-style:normal;color:#ffc36b;margin-left:auto}
+  </style><h1>${escapeHtml(title)}</h1><div class="g">${body}</div>`;
+  const page = await browser.newPage();
+  const rows = Math.ceil(cells.length / cols);
+  const w = cols * cellW + (cols - 1) * 14 + 40;
+  const h = rows * (cellH + 34) + (rows - 1) * 14 + 34 + 60;
+  await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
+  await page.setContent(html);
+  await page.screenshot({ path: out, type: out.endsWith('.png') ? 'png' : 'jpeg', fullPage: true });
 }
 
 export async function makeStill(baseUrl, t, out) {
@@ -82,7 +93,7 @@ export async function makeStill(baseUrl, t, out) {
   }
 }
 
-function escapeHtml(s) {
+export function escapeHtml(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 课程动效命令行 cm
-// 用法见 printHelp()；所有命令的第一个参数都是视频工程目录（含 index.html 和 beats.json）
+// 用法见 printHelp()；所有命令的第一个参数都是视频工程目录（含 index.html 和 beats.json），cm sheet 也可以给视频文件
 import fs from 'node:fs';
 import path from 'node:path';
 import { startServer, SKILL_ROOT, ENGINE_ROOT } from './lib/server.mjs';
@@ -42,6 +42,9 @@ function printHelp() {
   cm still <工程目录> --at <秒> [-o 文件]   导出单帧
   cm sheet <工程目录> [--every 秒] [--from 秒 --to 秒] [--cols 4] [-o 文件]
                                            导出帧条（默认每句台词取三个时刻；文件名自动加序号，不覆盖上一轮）
+  cm sheet <视频文件> [--every 秒] [--from 秒 --to 秒] [--cols 4] [-o 文件]
+                                           看没有工程的成片：按时间均匀抽帧（默认不超过 30 帧，最多 60 帧），
+                                           列出画面长时间不动的段落；帧条默认放在视频旁边
   cm check <工程目录> [--step 0.25]         机检：字号（含被动作指着的界面字）、密度、出画、停留时长、压字、骑线、倾斜、构图偏移、
                                            长时间静止、音效密度、配音文件。错误必须修；提醒要么改掉，要么剧本确实需要时
                                            用 S.allow(代码, 范围, '为哪句台词、为什么') 放行，放行的项和理由单独列出
@@ -104,6 +107,75 @@ function numbered(file) {
     if (m) max = Math.max(max, +m[1]);
   }
   return path.join(dir, `${stem}-${String(max + 1).padStart(2, '0')}${ext}`);
+}
+
+// 路径是不是一个文件（cm sheet 据此区分视频文件和工程目录）
+function isFile(p) {
+  try { return fs.statSync(p).isFile(); } catch { return false; }
+}
+
+// cm sheet <视频文件>：外部做的成片没有台词表，格子下面只标时间；画面长时间不动的段落在终端列出，格子上也标出来
+async function sheetOfVideo(args) {
+  await loadBrowserModules();
+  const { probeVideo, autoEvery, videoTimes, grabFrames, findStill, MAX_VIDEO_FRAMES } = await import('./lib/video.mjs');
+  const { layoutSheet } = await import('./lib/sheet.mjs');
+  const file = path.resolve(args._[0]);
+  const meta = await probeVideo(file);
+
+  // 时间范围和间隔：不给 --every 时按片长挑一个整齐的间隔
+  const from = args.from != null ? parseFloat(args.from) : 0;
+  const to = args.to != null ? Math.min(parseFloat(args.to), meta.duration) : meta.duration;
+  if (!(from >= 0) || !(to > from)) {
+    console.error(`--from、--to 不对：视频总长 ${meta.duration.toFixed(2)} 秒，要 0 ≤ --from < --to`);
+    process.exit(1);
+  }
+  const every = args.every ? parseFloat(args.every) : autoEvery(to - from);
+  if (!(every > 0)) { console.error('--every 要写大于 0 的秒数，例如 --every 0.5'); process.exit(1); }
+  const times = videoTimes(meta, { from, to, every });
+  if (times.length > MAX_VIDEO_FRAMES) {
+    console.error(`这样要抽 ${times.length} 帧，一张帧条最多 ${MAX_VIDEO_FRAMES} 帧：加大 --every，或用 --from、--to 只看一段`);
+    process.exit(1);
+  }
+
+  // 找静止段（整条视频都看，和 --from、--to 无关），再抽帧
+  const still = await findStill(file, { duration: meta.duration });
+  const shots = await grabFrames(file, times);
+  // 段落的结束时刻是“画面又变了”的那一刻，那一帧不算在段落里；数字和终端里打印的一致
+  const span = ([a, b]) => `${a.toFixed(2)}–${b.toFixed(2)}s`;
+  const within = (t) => ([a, b]) => t >= a - 1e-6 && t < b - 1e-6;
+  const cells = shots.map((x) => {
+    const d = still.dead.find(within(x.t));
+    const n = still.near.find(within(x.t));
+    const tag = d ? `<em>完全不动 ${span(d)}</em>` : n ? `<em>几乎不变 ${span(n)}</em>` : '';
+    return { data: x.data, meta: `<b>${x.t.toFixed(2)}s</b>${tag}` };
+  });
+
+  // 帧条默认放在视频旁边，文件名带视频名、自动加序号，不覆盖上一张
+  const stem = path.basename(file, path.extname(file));
+  const name = args.every ? `${stem}-sheet-${args.from ?? 0}-${args.to ?? 'end'}-every${args.every}.png` : `${stem}-sheet.png`;
+  const outFile = args.o ? withParent(path.resolve(args.o)) : numbered(path.join(path.dirname(file), name));
+  const browser = await launch();
+  try {
+    await layoutSheet(browser, cells, outFile, { cols: +(args.cols || 4), title: `${path.basename(file)} · ${times.length} 帧 · 每 ${every} 秒一帧 · 总长 ${meta.duration.toFixed(1)}s` });
+  } finally {
+    await browser.close();
+  }
+
+  console.log(`视频：${file}`);
+  console.log(`  总长 ${meta.duration.toFixed(2)} 秒，${meta.width}×${meta.height}${meta.fps ? `，${Math.round(meta.fps)} 帧/秒` : ''}`);
+  console.log('画面长时间不动的段落（只看字幕带以上，和 cm check 同一标准）：');
+  const rows = [
+    ...still.dead.map(([a, b]) => ({ a, line: `  [完全不动] ${a.toFixed(2)}s → ${b.toFixed(2)}s（${(b - a).toFixed(1)} 秒，交付前体检会报死帧）` })),
+    ...still.near.map(([a, b]) => ({ a, line: `  [几乎不变] ${a.toFixed(2)}s → ${b.toFixed(2)}s（${(b - a).toFixed(1)} 秒）` })),
+  ].sort((x, y) => x.a - y.a);
+  console.log(rows.length ? rows.map((r) => r.line).join('\n') : '  没有');
+  console.log(`已导出帧条（${times.length} 帧，每 ${every} 秒一帧）：${outFile}`);
+
+  // 视频在某个工程的 out/ 下：那个工程就是原工程，看工程的帧条带台词标注
+  const proj = path.dirname(path.dirname(file));
+  if (path.basename(path.dirname(file)) === 'out' && fs.existsSync(path.join(proj, 'index.html')) && fs.existsSync(path.join(proj, 'beats.json'))) {
+    console.log(`提示：这个视频在工程 ${proj} 的 out/ 下。要改动效就改这个工程；看它的帧条（带台词标注）用 cm sheet ${proj}`);
+  }
 }
 
 // 一句配音的情况，给 cm info 用
@@ -186,6 +258,13 @@ async function main() {
     console.log(`\n特殊标记：\n  bgm-dip        S.cue(时间, 'bgm-dip')：铺底音乐让位。标记前 ${MIX.dipPre} 秒开始压低（压低 ${Math.round(MIX.dipDepth * 100)}%），保持到标记后 ${MIX.dipHold} 秒，再用 ${MIX.dipRecover} 秒恢复`);
     console.log('\n替换音效文件、调整默认响度只改 engine/sfx/index.json，不用改代码');
     return;
+  }
+
+  // cm sheet 给的是视频文件（外部做的成片，没有工程目录）：按时间均匀抽帧，并列出画面长时间不动的段落
+  if (cmd === 'sheet' && args._[0] && isFile(args._[0])) return sheetOfVideo(args);
+  if (cmd === 'sheet' && /\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(args._[0] || '') && !fs.existsSync(args._[0])) {
+    console.error(`找不到这个视频文件：${path.resolve(args._[0])}`);
+    process.exit(1);
   }
 
   const dir = projectDir(args._[0]);

@@ -89,6 +89,7 @@
 - `may` 的提示里写出怎么放行
 - 某条提醒老被有理由地放行，说明规则本身不对，回头改规则
 - `bin/cm rules` 直接读 `CHECK_CODES` 打印，不用另外改说明
+- 判画面静止的口径（`STILL_PIX`、`STATIC_DEAD`、`STATIC_NEAR`）在 `check.mjs` 里，`bin/cm sheet <视频文件>` 找静止段也用它（`engine/cli/lib/video.mjs`）：改了要跑 `video-sheet.test`，它查两边找到的段落对得上
 - 先写一个改前会失败的测试，再改机检，看它改后通过
 
 ## 测试
@@ -96,7 +97,8 @@
 - `node tests/run.mjs` 跑全部；`node tests/run.mjs <名字>` 只跑名字里带这个词的
 - 新测试文件照现有的写：逐项打印“通过 / 失败”，最后按失败数设退出码
 - `library.test` 会把每个标本的示范和每个组合示例都机检一遍：错误为零，提醒都放行了且写了理由
-- 测试用的小工程在 `tests/fixtures/`；需要示范工程时用 `tests/lib.mjs` 的 `specimenDemo(id)`，不复制一份
+- 测试用的小工程在 `tests/fixtures/`；需要示范工程时用 `tests/lib.mjs` 的 `specimenDemo(id)`，不在仓库里复制一份
+- 测试不往仓库里写文件：要跑会往工程里写 `out/` 的命令（`bin/cm sheet`、`render`）时，把工程复制到系统临时目录再跑，跑完删掉
 
 ## 改 skill 文档：自查清单
 
