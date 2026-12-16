@@ -132,6 +132,35 @@
       ],
       "gain_db": -16,
       "desc": "结论落定：很轻的低频“嗡”"
+    },
+    "clack": {
+      "files": [
+        "clack-1.wav",
+        "clack-2.wav",
+        "clack-3.wav",
+        "clack-4.wav",
+        "clack-5.wav",
+        "clack-6.wav",
+        "clack-7.wav",
+        "clack-8.wav"
+      ],
+      "gain_db": -16,
+      "desc": "木块相撞的“嗒”（骨牌、积木、棋子碰在一起），短，带一点回弹；8 个变体轮换，连成一串时每声都响、按力道给 gain"
+    },
+    "land": {
+      "files": [
+        "land-1.wav",
+        "land-2.wav"
+      ],
+      "gain_db": -11,
+      "desc": "木块平拍在桌面上的“啪嗒”：一下拍击 + 桌面低频 + 两三下回弹（最后一块骨牌倒平、东西落到桌上）"
+    },
+    "flick": {
+      "files": [
+        "flick-1.wav"
+      ],
+      "gain_db": -20,
+      "desc": "手指轻碰实物：软的“嗒”（碰倒第一块骨牌、拨一下）"
     }
   },
   "bgm": {

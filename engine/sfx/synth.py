@@ -302,6 +302,85 @@ def drop():
     return room(x, 0.5, 0.2)
 
 
+# ---------- 实物撞击：木块（骨牌、积木、棋子） ----------
+# 按真实撞击的结构合成：一下极短的撞击噪声 + 块体按自己的固有频率响（几个衰减正弦）+ 底部压到桌面的低频。
+# 每个都用自己的随机种子，不动全局 RNG，上面已有音效重新生成后不变。
+WOOD = {
+    "f0": 1080,  # 块体主频
+    "modes": [(1.0, 1.0, 0.020), (1.55, 0.4, 0.012), (2.42, 0.42, 0.009), (3.9, 0.2, 0.005)],  # (频率比, 响度, 衰减秒)
+    "exc": (700, 0.0010, 0.7),  # 撞击噪声：(高通频率, 衰减秒, 响度)
+    "body": [(330, 0.35, 0.014), (165, 0.3, 0.012)],  # 和桌面一起响的低频
+    "lp": 8000,
+}
+
+
+def _modal(modes, d, rng):
+    """几个衰减正弦叠在一起：撞击后块体按自己的固有频率响"""
+    n = int(SR * d)
+    t = t_axis(d)
+    x = np.zeros(n)
+    for f, a, tau in modes:
+        x += np.sin(2 * np.pi * f * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / tau) * a
+    return x
+
+
+def _wood_hit(rng, d=0.12, bright=1.0):
+    """一次木块撞击；每次频率、响度都有一点随机偏差，连着响时不像同一个声音反复播"""
+    m = WOOD
+    n = int(SR * d)
+    t = t_axis(d)
+    f0 = m["f0"] * rng.uniform(0.92, 1.08)
+    modes = [(f0 * r * rng.uniform(0.97, 1.03), a * rng.uniform(0.8, 1.2), tau) for r, a, tau in m["modes"]]
+    body = [(f * rng.uniform(0.92, 1.08), a * rng.uniform(0.8, 1.2), tau) for f, a, tau in m["body"]]
+    hp, tau_e, amp_e = m["exc"]
+    exc = highpass(rng.standard_normal(n), hp) * np.exp(-t / tau_e) * amp_e * bright
+    x = _modal(modes, d, rng) * bright + _modal(body, d, rng) + exc
+    return lowpass(x, m["lp"])
+
+
+def _place(buf, x, at_s, g=1.0):
+    i = int(at_s * SR)
+    j = min(len(buf), i + len(x))
+    buf[i:j] += x[: j - i] * g
+
+
+def clack(variant=0):
+    """木块相撞：主撞击 + 几毫秒后的微小回弹 + 靠上去时轻轻一蹭（多米诺一块撞上下一块）"""
+    rng = np.random.default_rng(300 + variant * 7 + 1000)
+    d = 0.16
+    x = np.zeros(int(SR * d))
+    _place(x, _wood_hit(rng), 0.0)
+    _place(x, _wood_hit(rng, 0.06, 0.6), rng.uniform(0.005, 0.011), rng.uniform(0.18, 0.32))
+    if variant % 3 != 2:
+        _place(x, _wood_hit(rng, 0.05, 0.5), rng.uniform(0.035, 0.065), rng.uniform(0.08, 0.15))
+    x = room(x, 0.12, 0.08, seed=5 + variant)
+    return stereo(x, width=0.6, pan=rng.uniform(-0.15, 0.15))
+
+
+def land(variant=0):
+    """木块平拍在桌面上：一下拍击 + 桌面低频 + 两三下越来越小的回弹（最后一块骨牌倒平）"""
+    rng = np.random.default_rng(900 + variant + 50)
+    d = 0.5
+    n = int(SR * d)
+    t = t_axis(d)
+    x = np.zeros(n)
+    slap = lowpass(rng.standard_normal(n), 3200) * np.exp(-t / 0.0022) * 0.9
+    table = _modal([(rng.uniform(105, 130), 0.95, 0.05), (rng.uniform(240, 280), 0.4, 0.022)], d, rng)
+    x += slap + table
+    _place(x, _wood_hit(rng, 0.14, 0.9), 0.0, 0.75)
+    for dt, g in [(rng.uniform(0.028, 0.036), 0.42), (rng.uniform(0.052, 0.062), 0.2), (rng.uniform(0.074, 0.084), 0.09)]:
+        _place(x, _wood_hit(rng, 0.08, 0.7), dt, g)
+    x = room(x, 0.25, 0.12, seed=9)
+    return stereo(x, width=0.6)
+
+
+def flick():
+    """手指轻碰一个木块：软的“嗒”（手指是软的，去掉高频）"""
+    rng = np.random.default_rng(77)
+    x = lowpass(_wood_hit(rng, 0.08, 0.5), 3000)
+    return stereo(room(x, 0.1, 0.06), width=0.4)
+
+
 # ---------- 铺底音乐：明亮、安静、可循环 ----------
 def pad_chord(freqs, dur, seed):
     r = np.random.default_rng(seed)
@@ -381,12 +460,16 @@ def main():
         "paper": [paper()],
         "connect": [connect()],
         "drop": [drop()],
+        "clack": [clack(v) for v in range(8)],
+        "land": [land(0), land(1)],
+        "flick": [flick()],
     }
     # 各类音效的默认响度（dB，相对满幅），让同一片里的音效彼此平衡
     level = {
         "click": -16, "tap": -18, "type": -24, "pop": -17, "whoosh": -18, "whoosh-short": -20, "riser": -20,
         "thud": -13, "block": -12, "deny": -16, "success": -15, "ding": -16, "tick": -26, "snap": -15,
         "shimmer": -22, "paper": -22, "connect": -15, "drop": -16,
+        "clack": -16, "land": -11, "flick": -20,
     }
     # 各类音效的用途说明：写进索引，cm sfx 从索引读出来打印
     desc = {
@@ -407,7 +490,10 @@ def main():
         "shimmer": "高光、揭示：柔和的高频闪光",
         "paper": "纸张、卡片滑动",
         "connect": "接通：两音上行的柔和拨弦",
-        "drop": "结论落定：很轻的低频“嗡”"
+        "drop": "结论落定：很轻的低频“嗡”",
+        "clack": "木块相撞的“嗒”（骨牌、积木、棋子碰在一起），短，带一点回弹；8 个变体轮换，连成一串时每声都响、按力道给 gain",
+        "land": "木块平拍在桌面上的“啪嗒”：一下拍击 + 桌面低频 + 两三下回弹（最后一块骨牌倒平、东西落到桌上）",
+        "flick": "手指轻碰实物：软的“嗒”（碰倒第一块骨牌、拨一下）"
     }
     index = {}
     for name, variants in lib.items():
