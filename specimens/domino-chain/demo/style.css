@@ -1,0 +1,7 @@
+/* 示范工程自己的样式：大计数、说明（3D 骨牌的样式在标本里） */
+#cm-bg { background: linear-gradient(180deg, #EEF2F8 0%, #E6EBF2 55%, #DDE3EC 100%); }
+.dm-count { position: absolute; left: 150px; top: 120px; display: flex; align-items: baseline; gap: 16px; color: var(--ink); white-space: nowrap; }
+.dm-count b { font: 600 200px/0.9 var(--font-num); letter-spacing: -8px; }
+.dm-count span { font: 600 60px/1 var(--font); color: var(--ink-3); }
+.dm-tag { position: absolute; display: flex; align-items: center; gap: 18px; font: 700 48px/1 var(--font); color: var(--ink); white-space: nowrap; }
+.dm-tag::before { content: ''; width: 56px; height: 3px; border-radius: 2px; background: var(--ink-4); }
