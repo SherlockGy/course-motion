@@ -1,4 +1,4 @@
-// 回归测试：第 2 轮（邮件道具、S.tip、S.circle、聚光三种纱）+ 模板 mail-phishing-clues 的关键几何
+// 回归测试：邮件道具、S.tip、S.circle、聚光三种纱，以及模板 mail-phishing-clues 的关键几何
 // 用法：node tests/mail.test.mjs（全部跑：node tests/run.mjs）
 import { startServer } from '../engine/cli/lib/server.mjs';
 import { launch, openProject, seek } from '../engine/cli/lib/browser.mjs';

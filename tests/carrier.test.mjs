@@ -1,4 +1,4 @@
-// 回归测试：第 3 步第 1 轮新增的载体道具和呈现动作（在 prompt-add-context 模板的副本上跑）
+// 回归测试：载体道具和呈现动作（在 prompt-add-context 模板的副本上跑）
 // 用法：node tests/carrier.test.mjs [工程目录]（全部跑：node tests/run.mjs）
 import { startServer } from '../engine/cli/lib/server.mjs';
 import { launch, openProject, seek } from '../engine/cli/lib/browser.mjs';

@@ -31,10 +31,8 @@
     "只是东西变少、没有“被压”的过程（用 S.vanish 或改造前后对照）",
     "压缩后要保留其中几条原样不动（这个标本整摞都压进摘要）"
   ],
-  "from": "12-08 审选标杆 M-05（液压压缩：压缩机的想法好，原片演示不完整）。2026-12-11 按 J 的意见改成整摞压到一行摘要的高度、字压没",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标杆迁移第一批（Claude 自主决定），待 J 审"
+  "key": "preview-key.png"
 }

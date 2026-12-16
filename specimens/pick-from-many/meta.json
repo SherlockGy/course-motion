@@ -31,10 +31,8 @@
     "大数上千上万还要照实画（画不下：count 最多 600，台词里要说明是示意）",
     "只是报一个数字、没有从里面挑的动作（直接 S.count 一个大号数字就够）"
   ],
-  "from": "2026-12-10 A/B 对照试跑 B 组（deepseek-flash 自由发挥）“三百张报销单先试跑五张”，J 认定是好的导演案例；标本补了框出、飞出放大、同框对比和镜头",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "A/B 试跑沉淀（J 要求沉淀），待 J 审"
+  "key": "preview-key.png"
 }

@@ -1,4 +1,4 @@
-// 回归测试：第 3 轮（对话窗口道具、文档新选项、S.carry / S.open / S.close / S.scan / S.gauge、压字检查不算被裁掉的部分）
+// 回归测试：对话窗口道具、文档新选项、S.carry / S.open / S.close / S.scan / S.gauge、压字检查不算被裁掉的部分
 // 用法：node tests/window.test.mjs（全部跑：node tests/run.mjs）
 import { startServer } from '../engine/cli/lib/server.mjs';
 import { launch, openProject, seek } from '../engine/cli/lib/browser.mjs';

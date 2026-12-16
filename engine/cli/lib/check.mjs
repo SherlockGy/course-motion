@@ -452,7 +452,7 @@ function probe(FAINT, READABLE, now) {
   };
   // 小盒子：自带底色或边框、不大（宽不超过 520、高不超过 160）。上面的小盒子和下面的小盒子外框重叠，
   // 并且碰到或贴近（四分之一字高以内）下面那个盒子里的字，算压字。
-  // 徽章压在卡片或标签的角上、离字远的不算（J 认可的做法）；下面的盒子里没有字的不算（例如文件插进槽位）
+  // 徽章压在卡片或标签的角上、离字远的不算；下面的盒子里没有字的不算（例如文件插进槽位）
   const smalls = [];
   for (const e of all) {
     if (e instanceof SVGElement || e.closest('[data-cm-over]')) continue;

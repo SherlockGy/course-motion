@@ -28,10 +28,8 @@
     "问题是一整段内容，不是一个小细节（直接刷底色即可）",
     "要同时看好几处（先逐处指出，再用 verdict-veil 收束）"
   ],
-  "from": "templates/mail-phishing-clues L02",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标本试点首批，从已有模板拆出，待 J 审"
+  "key": "preview-key.png"
 }

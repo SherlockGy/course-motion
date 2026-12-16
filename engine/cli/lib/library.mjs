@@ -161,8 +161,6 @@ export function printDetail(items, id) {
   const pv = [['样片', file(it.preview || 'preview.mp4')], ['帧条', file(it.sheet || 'preview-sheet.png')], ['关键帧', file(it.key || 'preview-key.png')]];
   console.log('\n样片：');
   for (const [name, p] of pv) console.log(`  ${name}：${exists(p) ? rel(p) : '（还没有）'}`);
-  if (it.from) console.log(`\n来源：${it.from}`);
-  if (it.status) console.log(`状态：${it.status}`);
 }
 
 // cm new --from：按 id 找到要复制的工程目录（标本的 demo/ 或模板的 project/）

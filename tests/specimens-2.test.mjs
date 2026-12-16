@@ -1,4 +1,4 @@
-// 回归测试：标杆迁移的标本（lockFrame、morphInto、pressCompress）——报错写法、关键时刻的状态
+// 回归测试：标本 lockFrame、morphInto、pressCompress——报错写法、关键时刻的状态
 // 用法：node tests/specimens-2.test.mjs（全部跑：node tests/run.mjs）
 import { startServer } from '../engine/cli/lib/server.mjs';
 import { checkProject } from '../engine/cli/lib/check.mjs';

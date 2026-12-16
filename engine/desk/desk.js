@@ -387,8 +387,7 @@
       ${sec('时长', durText ? `<p>${esc(durText)}</p>` : '')}
       ${sec('外部素材', it.assets_needed ? `<p>${esc(it.assets_needed)}</p>` : '')}
       ${sec('怎么用（给 agent）', use)}
-      ${sec('在仓库里', `<dl class="kv"><dt>目录</dt><dd><code>${esc(it.paths.dir)}</code></dd><dt>${isSp ? '代码' : '画面'}</dt><dd><code>${esc(it.paths.code)}</code></dd><dt>示范工程</dt><dd><code>${esc(it.paths.project)}</code></dd></dl>`)}
-      ${sec('来源和状态', it.from || it.status ? `<p class="small">${esc(it.from || '')}${it.from && it.status ? '<br>' : ''}${it.status ? '状态：' + esc(it.status) : ''}</p>` : '')}`;
+      ${sec('在仓库里', `<dl class="kv"><dt>目录</dt><dd><code>${esc(it.paths.dir)}</code></dd><dt>${isSp ? '代码' : '画面'}</dt><dd><code>${esc(it.paths.code)}</code></dd><dt>示范工程</dt><dd><code>${esc(it.paths.project)}</code></dd></dl>`)}`;
   }
 
   // ---------- 道具 ----------

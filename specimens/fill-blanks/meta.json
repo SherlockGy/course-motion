@@ -28,10 +28,8 @@
     "前后是两份不同的东西，要并排看（用两件载体并排 + pair-links）",
     "要演补进去的过程本身（用 S.insert 撑开落入）"
   ],
-  "from": "templates/prompt-add-context L02、L04",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标本试点首批，从已有模板拆出，待 J 审"
+  "key": "preview-key.png"
 }

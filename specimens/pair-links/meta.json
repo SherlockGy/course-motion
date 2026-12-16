@@ -29,10 +29,8 @@
     "只有一对（直接 S.connect）",
     "要表达流向、先后（用 ends: ['none','arrow'] 或 S.carry）"
   ],
-  "from": "templates/prompt-add-context L05",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标本试点首批，从已有模板拆出，待 J 审"
+  "key": "preview-key.png"
 }

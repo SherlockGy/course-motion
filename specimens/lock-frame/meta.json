@@ -28,10 +28,8 @@
     "要讲数据从哪条路被拦下（用 hitAndBounce 或边界类组合示例，演一条通路）",
     "框外的东西多于 6 个（画面放不下，改成一张“够不到的清单”）"
   ],
-  "from": "12-08 审选标杆 A-01（锁框）+ S-01（锁框咬合音），按“演出够不到”重做",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标杆迁移第一批（Claude 自主决定），待 J 审"
+  "key": "preview-key.png"
 }

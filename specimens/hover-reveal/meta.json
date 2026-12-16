@@ -30,10 +30,8 @@
     "真相不需要操作就能看到（直接用 zoom-detail）",
     "要演完整的点击流程（用 S.cursorTo + S.click 自己搭）"
   ],
-  "from": "templates/mail-phishing-clues L03",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标本试点首批，从已有模板拆出，待 J 审"
+  "key": "preview-key.png"
 }

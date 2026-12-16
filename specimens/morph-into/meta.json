@@ -30,10 +30,8 @@
     "内容本身变了（用 fill-blanks 原地改写，或改造前后对照）",
     "两件东西是不同的东西（用连线或飞入，不要变形，会让观众以为是同一个）"
   ],
-  "from": "12-08 审选标杆 U-02（跨形态变形：网页框收成手机）",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标杆迁移第一批（Claude 自主决定），待 J 审"
+  "key": "preview-key.png"
 }

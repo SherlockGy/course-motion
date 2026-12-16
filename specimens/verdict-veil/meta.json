@@ -28,10 +28,8 @@
     "只有一处问题（直接在它旁边盖章或刷红）",
     "结论是“正确、通过”（用 S.badge 徽章，不用判定章）"
   ],
-  "from": "templates/mail-phishing-clues L04",
   "demo": "demo/",
   "preview": "preview.mp4",
   "sheet": "preview-sheet.png",
-  "key": "preview-key.png",
-  "status": "标本试点首批，从已有模板拆出，待 J 审"
+  "key": "preview-key.png"
 }
