@@ -51,7 +51,8 @@ export function projectFingerprint(projectDir, params) {
     const dir = path.join(root, rel);
     for (const name of fs.readdirSync(dir).sort()) {
       if (name.startsWith('.') || name === 'node_modules') continue;
-      if (!rel && root === projectDir && name === 'out') continue;
+      // out/ 是渲染产物；审片意见.md 是用户在审片页交的，不影响画面，渲染中途交了意见也能接着渲
+      if (!rel && root === projectDir && (name === 'out' || name === '审片意见.md')) continue;
       const r = path.join(rel, name);
       const st = fs.statSync(path.join(root, r));
       if (st.isDirectory()) walk(label, root, r);
