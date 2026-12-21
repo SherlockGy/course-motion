@@ -49,9 +49,18 @@ export function specimensBundle() {
   return parts.map(([name, f]) => `// ===== specimens/${name} =====\n${fs.readFileSync(f, 'utf8')}`).join('\n\n');
 }
 
+// Host 头是不是本机地址加这个端口（127.0.0.1、localhost、[::1]）
+function localHost(h, port) {
+  const m = /^(\[::1\]|127\.0\.0\.1|localhost)(?::(\d+))?$/i.exec(h);
+  return !!m && (m[2] ? +m[2] === port : port === 80);
+}
+
+// 拼出的路径必须在 root 里面：只比前缀不够（/a/proj 会放过 /a/proj2/x），要带上分隔符比
 function safeJoin(root, rel) {
-  const p = path.resolve(root, decodeURIComponent(rel || ''));
-  if (!p.startsWith(path.resolve(root))) return null;
+  const base = path.resolve(root);
+  let p;
+  try { p = path.resolve(base, decodeURIComponent(rel || '')); } catch { return null; }
+  if (p !== base && !p.startsWith(base + path.sep)) return null;
   return p;
 }
 
@@ -61,14 +70,22 @@ function safeJoin(root, rel) {
  * 其余一律不缓存，改了工程刷新就能看到
  */
 export function startServer(projectDir, { port = 0, host = '127.0.0.1', handlers = {}, extraRoutes = {}, cacheable = null } = {}) {
+  const loopback = ['127.0.0.1', 'localhost', '::1'].includes(host);
   const server = http.createServer(async (req, res) => {
+    // 只在本机监听时：Host 头必须是本机地址加这个端口。挡住“换了域名指向本机”的网页（DNS rebinding）
+    // 借用户的浏览器读工程文件；没带 Host 头的（不是浏览器发的）放过
+    if (loopback && req.headers.host && !localHost(req.headers.host, server.address().port)) {
+      res.writeHead(403).end('forbidden host');
+      return;
+    }
     const url = new URL(req.url, 'http://x');
     const cache = cacheable && cacheable.test(url.pathname) ? 'max-age=86400' : 'no-store';
     const key = `${req.method} ${url.pathname}`;
     if (handlers[key]) {
-      let body = '';
-      req.on('data', (c) => (body += c));
-      req.on('end', () => handlers[key](req, res, body, url));
+      // 按字节收齐再解码：一个汉字可能被切在两块数据的边界上，分块解码会变乱码
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => handlers[key](req, res, Buffer.concat(chunks).toString('utf8'), url));
       return;
     }
     // 标本合集是拼出来的，不是磁盘上的文件
