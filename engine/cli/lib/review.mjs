@@ -1,0 +1,513 @@
+// 审片台的“审片”：把一个视频工程登记进审片台，给用户看本片、按台词标意见，意见写回工程里的 审片意见.md
+//   登记只在内存里（审片台停了就没了，重新跑 cm desk <工程目录> 再登记一次，地址不变）
+//   读：每次请求现读工程里的 设计说明.md、out/video.mp4、审片意见.md，不缓存
+//   写：只往登记过的工程里写一个文件 审片意见.md，只追加，不改别的
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const logPrefix = '[cm desk 审片]';
+
+// 审片意见文件名：放在工程根目录，用户和 agent 都直接打开看
+export const FEEDBACK_FILE = '审片意见.md';
+// 成片：cm render 默认输出的位置
+const VIDEO = path.join('out', 'video.mp4');
+// 不算“工程改过”的：成片和导出图（out/）、用户交的意见、分镜文档（改分镜不改画面）、隐藏文件
+const NOT_SOURCE = new Set(['out', 'node_modules', '审片意见.md', '设计说明.md']);
+// 一次交来的意见最多多大（防止误传大东西），按字节算
+const MAX_BODY = 256 * 1024;
+// 一条意见、整体意见最多多少字：超了就拒，让用户删短，不悄悄截掉
+const MAX_ITEM = 2000;
+const MAX_OVERALL = 4000;
+// 判断“改过没有”最多看这么多个文件：素材再多也不拖慢审片台
+const MAX_FILES = 50000;
+
+const exists = (p) => fs.existsSync(p);
+const mtime = (p) => (exists(p) ? fs.statSync(p).mtimeMs : 0);
+
+/**
+ * 工程里影响成片的文件和修改时间：scene.js、beats.json、样式、素材、配音……（和渲染的工程指纹同一个范围，再去掉分镜文档）
+ * 返回 [{ file: 相对路径, mtime }]
+ */
+export function sourceFiles(dir) {
+  const out = [];
+  // 走过的目录（按真实路径）：符号链接指回上层时不再走一遍，免得转圈卡住整个审片台
+  const seen = new Set();
+  const walk = (rel) => {
+    let real;
+    try { real = fs.realpathSync(path.join(dir, rel)); } catch { return; }
+    if (seen.has(real)) return;
+    seen.add(real);
+    let names = [];
+    try { names = fs.readdirSync(path.join(dir, rel)); } catch { return; }
+    for (const name of names) {
+      if (out.length >= MAX_FILES) return;
+      if (name.startsWith('.') || (!rel && NOT_SOURCE.has(name)) || name === 'node_modules') continue;
+      const r = rel ? path.join(rel, name) : name;
+      let st;
+      try { st = fs.statSync(path.join(dir, r)); } catch { continue; }
+      if (st.isDirectory()) walk(r);
+      else out.push({ file: r.split(path.sep).join('/'), mtime: st.mtimeMs });
+    }
+  };
+  walk('');
+  return out;
+}
+
+// 成片渲染之后又改过的文件（新的在前）
+const newerThan = (dir, vm) => sourceFiles(dir).filter((f) => f.mtime > vm + 1000).sort((a, b) => b.mtime - a.mtime);
+
+/**
+ * 工程最近一次被改（agent 改源文件、改分镜、重新渲染）是什么时候：页面开着时据此提示“工程更新了”，
+ * 也据此判断上次交的意见之后 agent 动没动过工程。审片意见.md 是用户交的，不算
+ */
+export function projectStamp(dir) {
+  return Math.max(sourceStamp(dir), mtime(path.join(dir, VIDEO)));
+}
+
+/** 源文件和分镜最近一次被改：上次交的意见之后 agent 动没动过工程看它。成片渲染完不算（渲染中途交的意见，渲染写完不等于按意见改过） */
+export function sourceStamp(dir) {
+  return Math.max(0, ...sourceFiles(dir).map((f) => f.mtime), mtime(path.join(dir, '设计说明.md')));
+}
+
+/** 工程的登记号：按绝对路径算，同一个工程每次登记都一样，审片台重启后旧地址照样能用 */
+export function projectId(dir) {
+  return crypto.createHash('sha1').update(path.resolve(dir)).digest('hex').slice(0, 10);
+}
+
+/** 是不是一个视频工程：有 index.html 和 beats.json */
+export function isProject(dir) {
+  return !!dir && exists(path.join(dir, 'index.html')) && exists(path.join(dir, 'beats.json'));
+}
+
+/**
+ * 登记表：{ id → 工程目录 }。routes 是静态服务的前缀表（/p/<id>/ → 工程目录），登记时一起加上，
+ * 工程里的 index.html、scene.js、out/video.mp4 就能从审片台的地址打开
+ */
+export function makeRegistry(routes) {
+  const map = new Map();
+  return {
+    add(dir) {
+      const abs = path.resolve(dir);
+      if (!isProject(abs)) throw new Error(`不是视频工程（要有 index.html 和 beats.json）：${abs}`);
+      const id = projectId(abs);
+      map.set(id, abs);
+      routes[`/p/${id}/`] = abs;
+      return { id, dir: abs, name: path.basename(abs) };
+    },
+    get: (id) => map.get(id) || null,
+    list: () => [...map].map(([id, dir]) => ({ id, dir, name: path.basename(dir) })),
+  };
+}
+
+// ---------- 设计说明.md：分镜状态和分镜表 ----------
+
+// 表格一行拆成格子：两头的 | 去掉，\| 是格子里的竖线
+function cells(line) {
+  const s = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+}
+
+/**
+ * 读分镜表：标题下“分镜状态：……”那一行，和表头第一格是“台词”的那张表。
+ * 每行按表头的列名取格子；台词格开头的 L01 这类编号是这句台词的 id。
+ * 同一句写了几行（台词格里写“方案A”“方案B”）时，每行都留着，标上 option
+ */
+export function parseDesign(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const stateLine = lines.find((l) => /^\s*分镜状态[：:]/.test(l));
+  const state = stateLine ? stateLine.replace(/^\s*分镜状态[：:]\s*/, '').trim() : null;
+  const rows = [];
+  let header = null;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!/^\s*\|/.test(l)) { header = null; continue; }
+    const c = cells(l);
+    if (!header) {
+      // 表头：第一格是“台词”，下一行是 |---|---|
+      if (c[0] === '台词' && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || '')) { header = c; i++; }
+      continue;
+    }
+    const row = Object.fromEntries(header.map((h, k) => [h, c[k] ?? '']));
+    // 台词编号：L01 这类（字母加数字），和 beats.json 里的 id 一样
+    const m = /^([A-Za-z]+\d+)\b\s*(.*)$/.exec(row['台词'] || '');
+    if (!m) continue;
+    const opt = /方案\s*([A-Za-z0-9一二三四])/.exec(m[2]);
+    rows.push({ beat: m[1], option: opt ? opt[1] : null, cols: row });
+  }
+  return { state, rows, columns: header || null };
+}
+
+/** 一段文字里提到了库里哪些条目（按 id 整词找），给页面配样片 */
+export function libraryRefs(text, library) {
+  const s = String(text || '');
+  return library.filter((it) => new RegExp(`(^|[^\\w-])${it.id.replace(/[-]/g, '\\-')}($|[^\\w-])`).test(s)).map((it) => it.id);
+}
+
+/** 审片页要的工程数据：每次现读 */
+export function projectData(id, dir, library) {
+  const designFile = path.join(dir, '设计说明.md');
+  const design = exists(designFile) ? parseDesign(fs.readFileSync(designFile, 'utf8')) : null;
+  if (design) for (const r of design.rows) r.refs = libraryRefs(Object.values(r.cols).join(' '), library);
+
+  const videoFile = path.join(dir, VIDEO);
+  let video = null;
+  if (exists(videoFile)) {
+    const vm = mtime(videoFile);
+    // 成片之后又改过的源文件：列出来，页面上提醒“成片不是最新的”
+    const newer = newerThan(dir, vm).slice(0, 8);
+    video = { url: `/p/${id}/out/video.mp4?v=${Math.round(vm)}`, mtime: vm, newer };
+  }
+  const fbFile = path.join(dir, FEEDBACK_FILE);
+  const refIds = new Set(design ? design.rows.flatMap((r) => r.refs) : []);
+  const changed = projectStamp(dir);
+  const edited = sourceStamp(dir);
+  let feedback = null;
+  if (exists(fbFile)) {
+    const text = fs.readFileSync(fbFile, 'utf8');
+    const fm = mtime(fbFile);
+    // 每次交的意见（页面上按条列出）；最近一次交了之后 agent 又改过工程，页面上就让用户逐条看“改好没有”
+    const sections = parseFeedback(text).map(({ raw, ...rest }) => rest);
+    feedback = { file: FEEDBACK_FILE, text, mtime: fm, sections, last: sections.at(-1) || null, worked: edited > fm + 1000 };
+  }
+  return {
+    id,
+    dir,
+    name: path.basename(dir),
+    page: `/p/${id}/index.html?render`,
+    design,
+    video,
+    changed,
+    feedback,
+    // 分镜表里提到的库条目：标题和样片，页面上直接放
+    library: library.filter((it) => refIds.has(it.id)).map((it) => ({ id: it.id, title: it.title, kind: it.kind, video: it.files.video, key: it.files.key })),
+  };
+}
+
+/**
+ * 起审片页后 agent 发给用户的那段话：按工程现在的样子说页面上先看到什么。
+ *   分镜待确认、还没有成片：先看分镜；成片是最新的：看成片；成片过时：实时画面，能切回旧成片对比；没渲染过：实时画面
+ */
+export function reviewMessage(dir, url) {
+  const designFile = path.join(dir, '设计说明.md');
+  const state = exists(designFile) ? parseDesign(fs.readFileSync(designFile, 'utf8')).state : null;
+  const vm = mtime(path.join(dir, VIDEO));
+  const stale = vm && newerThan(dir, vm).length > 0;
+  // 画面上标意见的说法；分镜阶段没有画面，换成在那句下面写
+  const onFrame = '看到有问题的地方：暂停，在画面上点一下标出位置，写一句意见，点“记下”；没问题的句子点“这句可以”。对整段的感觉（节奏、配色）写在右边最下面的“整体意见”。';
+  let lines;
+  if (!vm && state && /待确认/.test(state)) {
+    lines = ['页面先显示分镜：每句要做到什么、参考的样片。', '有意见写在那句下面，点“记下”；同一句有几个方案的，点“选这个”选一个；没问题的句子点“这句可以”。'];
+  } else if (vm && !stale) lines = ['页面放的是成片，有声音。', onFrame];
+  else if (vm) lines = ['页面放的是改过之后的样子（实时画面，没有声音）；点上面的“成片”能看改之前那版，来回对比。', onFrame];
+  else lines = ['还没渲染，页面放的是现在的样子（实时画面，没有声音）。', onFrame];
+  // 上次交过意见、之后又改过：先逐条看上次的意见改好没有
+  // 页面上同样的条件才列出上次的意见：上次那段有画面上或对分镜的意见
+  const fb = path.join(dir, FEEDBACK_FILE);
+  const last = exists(fb) ? parseFeedback(fs.readFileSync(fb, 'utf8')).at(-1) : null;
+  if (last && (last.frame.length || last.board.length) && sourceStamp(dir) > mtime(fb) + 1000) lines.unshift('先看右边“上次的意见改好没有”：每一条都点开去看那一处，改好了点“改好了”，没改好点“没改好”。');
+  return [`在浏览器里打开 ${url}`, ...lines, '都看完了，点右上角“交给 agent”，再回来跟我说一声。'].join('\n');
+}
+
+/**
+ * 起审片页时给 agent 的提醒：分镜表里会让用户看糊涂的地方
+ *   分镜已确认，某句还写着几个方案：用户分不清做的是哪个，页面上也不再让选
+ */
+export function designWarnings(dir) {
+  const designFile = path.join(dir, '设计说明.md');
+  if (!exists(designFile)) return [];
+  const d = parseDesign(fs.readFileSync(designFile, 'utf8'));
+  if (!d.state || !/已确认/.test(d.state)) return [];
+  const multi = [...new Set(d.rows.filter((r) => r.option).map((r) => r.beat))].filter((b) => d.rows.filter((r) => r.beat === b && r.option).length > 1);
+  if (!multi.length) return [];
+
+  // 用户在审片页选过的方案记在 审片意见.md 的“选的方案”里，后交的算数
+  const picked = {};
+  const fbFile = path.join(dir, FEEDBACK_FILE);
+  if (exists(fbFile)) for (const s of parseFeedback(fs.readFileSync(fbFile, 'utf8'))) Object.assign(picked, s.picks);
+
+  return multi.map((b) => {
+    const opts = d.rows.filter((r) => r.beat === b && r.option).map((r) => r.option);
+    const head = `分镜已确认，但 ${b} 还写着 ${opts.map((o) => '方案' + o).join('、')}`;
+    if (picked[b] && opts.includes(picked[b])) return `${head}：用户在审片页选了方案 ${picked[b]}（${FEEDBACK_FILE}）。只留方案 ${picked[b]} 那一行，台词格里的“方案${picked[b]}”也去掉`;
+    return `${head}，${FEEDBACK_FILE} 里没有用户选的哪个：先问用户（每个方案用一句话讲清画面怎么动），按回答只留那一行，台词格里的“方案X”也去掉`;
+  });
+}
+
+// ---------- 意见写回 审片意见.md ----------
+
+// 台词编号的样子：字母加数字（L01、D3）
+const BEAT_ID = /^[A-Za-z]+\d+$/;
+const pad = (n) => String(n).padStart(2, '0');
+const stamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+/** 画面坐标（1920×1080）说成大白话的方位：左上、正中、右下…… */
+export function where(x, y) {
+  const col = x < 640 ? '左' : x < 1280 ? '中' : '右';
+  const row = y < 360 ? '上' : y < 720 ? '中' : '下';
+  if (col === '中' && row === '中') return '正中';
+  if (col === '中') return row === '上' ? '上方正中' : '下方正中';
+  if (row === '中') return col === '左' ? '左边' : '右边';
+  return col + row;
+}
+
+// 复查上次意见的三种结果
+const RECHECK = { ok: '改好了', no: '没改好' };
+const RECHECK_NONE = '没表态';
+// 引用一条意见时只取开头一段，去掉会打断格式的书名号
+const brief = (s) => { const x = oneLine(s).replace(/^(（上次的意见，没改好）)+/, '').replace(/[「」]/g, ''); return x.length > 40 ? x.slice(0, 40) + '…' : x; };
+
+/**
+ * 复查上次意见的几行：每条上次的意见写清是哪条、在哪、原话开头，和用户这次说的“改好了/没改好”。
+ *   prev 是 parseFeedback 读出的上次那段；marks 的键：画面上的第 n 条是 f<n>，对分镜的第 k 条（从 0 数）是 b<k>
+ *   原话从文件里读，不用页面传来的，免得两边对不上
+ */
+function recheckLines(prev, marks) {
+  const st = (k) => RECHECK[marks[k]] || RECHECK_NONE;
+  const lines = prev.frame.map((it) => {
+    const head = [`上次第 ${it.n} 条`, `${it.t.toFixed(2)} 秒`];
+    if (it.beat) head.push(it.beat);
+    if (it.x != null) head.push(`画面${where(it.x, it.y)}（x ${it.x}，y ${it.y}）`);
+    return `- ${head.join(' · ')}「${brief(it.text)}」：${st('f' + it.n)}`;
+  });
+  prev.board.forEach((it, k) => lines.push(`- 上次对 ${it.beat} 分镜的意见「${brief(it.text)}」：${st('b' + k)}`));
+  return lines;
+}
+
+/**
+ * 校验页面交来的意见，排成一段 Markdown。
+ * body：{ source: { mode: 'video' | 'live', view: 'stage' | 'board', videoMtime }, items: [{ t, beat, text, x?, y? } | { on: 'board', beat, text }], ok: [beat], picks: { beat: 方案 }, overall, beats: { id: 台词 },
+ *         recheck?: { of: 上次那段的标题, marks: { f1: 'ok' | 'no', b0: … }, at?: { f1: { t: 页面去看的那一刻, src: 'video' | 'live' } } } }
+ *   on: 'board' 的是在分镜视图里对某句分镜写的意见，没有时间和位置
+ *   recheck 是用户对上次意见逐条说的“改好了/没改好”；prev 是文件里标题等于 recheck.of 的那段（调用方按文件读出），找不到就不写这一节
+ */
+export function composeFeedback(body, now = new Date(), prev = null) {
+  if (!body || typeof body !== 'object') throw new Error('意见格式不对：要一个对象');
+  const items = Array.isArray(body.items) ? body.items : [];
+  const okList = Array.isArray(body.ok) ? body.ok.map(String).filter((s) => BEAT_ID.test(s)) : [];
+  // 整体意见可以分段，保留换行
+  const overall = String(body.overall ?? '').replace(/\r\n?/g, '\n').trim();
+  if (overall.length > MAX_OVERALL) throw new Error(`整体意见太长（${overall.length} 字，最多 ${MAX_OVERALL} 字）：删短一点再交`);
+  // 选的方案：同一句分镜写了几个方案时，用户选的那个
+  const picks = Object.entries(body.picks && typeof body.picks === 'object' ? body.picks : {})
+    .filter(([k, v]) => BEAT_ID.test(k) && /^[A-Za-z0-9一二三四]$/.test(String(v)))
+    .sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
+  const beats = body.beats && typeof body.beats === 'object' ? body.beats : {};
+  if (items.length > 200) throw new Error('一次最多交 200 条意见');
+  const clean = items.map((it, i) => {
+    const text = String(it.text ?? '').trim();
+    if (!text) throw new Error(`第 ${i + 1} 条意见是空的`);
+    const which = `${it.on === 'board' ? '对分镜' : Number.isFinite(Number(it.t)) ? Number(it.t).toFixed(2) + ' 秒' : ''}${BEAT_ID.test(String(it.beat || '')) ? ' · ' + it.beat : ''}`;
+    if (text.length > MAX_ITEM) throw new Error(`${which} 那条意见太长（${text.length} 字，最多 ${MAX_ITEM} 字，开头是“${oneLine(text).slice(0, 12)}…”）：删短一点再交`);
+    const beat = BEAT_ID.test(String(it.beat || '')) ? String(it.beat) : null;
+    // 对分镜的意见：只认是哪句
+    if (it.on === 'board') {
+      if (!beat) throw new Error(`第 ${i + 1} 条意见没说是哪句台词`);
+      return { on: 'board', beat, text };
+    }
+    const t = Number(it.t);
+    if (!Number.isFinite(t) || t < 0) throw new Error(`第 ${i + 1} 条意见的时间不对：${it.t}`);
+    const hasPos = Number.isFinite(Number(it.x)) && Number.isFinite(Number(it.y));
+    const x = hasPos ? Math.round(Math.min(1920, Math.max(0, Number(it.x)))) : null;
+    const y = hasPos ? Math.round(Math.min(1080, Math.max(0, Number(it.y)))) : null;
+    const src = it.src === 'video' || it.src === 'live' ? it.src : null;
+    return { t, beat, text, x, y, src };
+  });
+  // 复查上次的意见：只认文件里确实有的那段；用户一条都没点就不写这一节
+  const rc = body.recheck && typeof body.recheck === 'object' ? body.recheck : null;
+  const marks = rc && rc.marks && typeof rc.marks === 'object'
+    ? Object.fromEntries(Object.entries(rc.marks).filter(([k, v]) => /^[fb]\d+$/.test(k) && v in RECHECK))
+    : {};
+  const recheck = prev && rc && rc.of === prev.title && Object.keys(marks).length ? recheckLines(prev, marks) : [];
+  // 没改好的：带着原来的时间、位置重新列进这次的意见，agent 照常处理，下一轮还能接着看
+  //   agent 改了台词时长时，页面去看的是那句的新开头：时间用页面交来的 at（只认合理的数），在哪个画面上看的也用页面的
+  if (recheck.length) {
+    const again = '（上次的意见，没改好）';
+    const strip = (x) => x.replace(/^(（上次的意见，没改好）)+/, '');
+    const at = rc.at && typeof rc.at === 'object' ? rc.at : {};
+    prev.frame.filter((it) => marks['f' + it.n] === 'no').forEach((it) => {
+      const a = at['f' + it.n] || {};
+      const t = Number.isFinite(Number(a.t)) && Number(a.t) >= 0 ? Number(a.t) : it.t;
+      const src = a.src === 'video' || a.src === 'live' ? a.src : it.src || null;
+      clean.push({ t, beat: it.beat, text: again + strip(it.text), x: it.x, y: it.y, src });
+    });
+    prev.board.forEach((it, k) => { if (marks['b' + k] === 'no') clean.push({ on: 'board', beat: it.beat, text: again + strip(it.text) }); });
+  }
+  const onFrame = clean.filter((it) => it.on !== 'board').sort((a, b) => a.t - b.t);
+  const byId = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+  const onBoard = clean.filter((it) => it.on === 'board').sort((a, b) => byId(a.beat, b.beat));
+  if (!clean.length && !okList.length && !picks.length && !overall && !recheck.length) throw new Error('没有意见可交：至少写一条意见、勾一句“可以”、选一个方案或写整体意见');
+
+  const src = body.source || {};
+  // 看的是什么：画面（成片、实时画面，来回切着看时两样都有）、分镜表
+  const videoText = `成片 out/video.mp4（${Number.isFinite(Number(src.videoMtime)) ? stamp(new Date(Number(src.videoMtime))) + ' 渲染' : '渲染时间不明'}）`;
+  const liveText = '实时画面（工程当时的样子，没有声音）';
+  const modes = new Set(onFrame.map((it) => it.src || src.mode));
+  if (!modes.size && src.view !== 'board') modes.add(src.mode);
+  // 两样都标过：每条写明是在哪个上面标的（改前改后对比时，对旧成片的意见不能当成对新样子的）
+  const mixed = modes.size > 1;
+  const seen = [];
+  if (modes.has('video')) seen.push(videoText);
+  if (modes.has('live')) seen.push(liveText);
+  if (onBoard.length || picks.length || src.view === 'board') seen.push('分镜表（设计说明.md）');
+  // 台词原文里的「」换掉：读回时靠「」认出引的台词
+  const quote = (id) => (id && beats[id] ? `「${oneLine(beats[id]).replace(/「/g, '“').replace(/」/g, '”').slice(0, 60)}」` : '');
+  const out = [`## 审片意见 · ${stamp(now)}`, '', `看的是：${seen.join('；')}`, ''];
+  if (recheck.length) {
+    out.push(`### 上次的意见改好没有（${prev.title.replace(/^审片意见 · /, '')} 交的那次）`, '', ...recheck, '');
+    if (Object.values(marks).includes('no')) out.push('没改好的已经重新列进下面的意见里（开头写着“上次的意见，没改好”）。', '');
+  }
+  if (onBoard.length) {
+    out.push('### 对分镜的意见（按句）', '');
+    onBoard.forEach((it) => {
+      out.push(`- ${it.beat}${quote(it.beat)}`);
+      it.text.split(/\r?\n/).forEach((l) => out.push(`  ${l}`));
+    });
+    out.push('');
+  }
+  if (onFrame.length) {
+    out.push('### 要改的地方（按时间）', '');
+    onFrame.forEach((it, i) => {
+      const head = [`${it.t.toFixed(2)} 秒`];
+      if (it.beat) head.push(`${it.beat}${quote(it.beat)}`);
+      if (it.x != null) head.push(`画面${where(it.x, it.y)}（x ${it.x}，y ${it.y}）`);
+      if (mixed) head.push((it.src || src.mode) === 'video' ? '在成片上标的' : '在实时画面上标的');
+      out.push(`${i + 1}. ${head.join(' · ')}`);
+      // 多行意见缩进成同一条
+      it.text.split(/\r?\n/).forEach((l) => out.push(`   ${l}`));
+    });
+    out.push('');
+  }
+  if (picks.length) out.push('### 选的方案', '', ...picks.map(([k, v]) => `- ${k}${quote(k)}：方案 ${v}`), '');
+  if (okList.length) out.push('### 这几句可以', '', `- ${okList.join('、')}`, '');
+  if (overall) out.push('### 整体意见', '', overall.replace(/^#/gm, '\\#'), '');
+  if (onFrame.some((it) => it.x != null) || recheck.some((l) => /（x \d+，y \d+）/.test(l))) out.push('坐标是 1920×1080 画面里的位置。', '');
+  return out.join('\n');
+}
+
+/**
+ * 读回 审片意见.md：按“## 审片意见 · 时间”切成几段，新的在最后。每段：
+ *   frame   “要改的地方”每一条：{ n, t, beat, x, y, text }（没标位置的 x、y 是 null）
+ *   board   “对分镜的意见”每一条：{ beat, text }
+ *   picks   选的方案 { 台词编号: 方案 }；ok 说可以的台词编号；overall 整体意见
+ *   recheck “上次的意见改好没有”每一条：{ what, status, t, beat, x, y }（对分镜的那几条没有 t、x、y）
+ * 格式就是 composeFeedback 写出的那样；用户手改过、对不上格式的行跳过
+ */
+export function parseFeedback(text) {
+  const parts = String(text || '').split(/^(?=## 审片意见 · )/m).filter((p) => p.startsWith('## 审片意见 · '));
+  return parts.map((raw) => {
+    const lines = raw.replace(/\s+$/, '').split(/\r?\n/);
+    const s = { title: lines[0].replace(/^## /, ''), raw: raw.replace(/\s+$/, ''), frame: [], board: [], picks: {}, ok: [], overall: '', recheck: [] };
+    let sec = '';
+    const overall = [];
+    for (const l of lines.slice(1)) {
+      if (/^### /.test(l)) { sec = l.slice(4); continue; }
+      if (/^要改的地方/.test(sec)) {
+        const m = /^(\d+)\. ([\d.]+) 秒(?: · ([A-Za-z]+\d+)(?:「[^」]*」)?)?(?: · 画面[^（]*（x (\d+)，y (\d+)）)?(?: · 在(成片|实时画面)上标的)?\s*$/.exec(l);
+        if (m) { s.frame.push({ n: +m[1], t: +m[2], beat: m[3] || null, x: m[4] != null ? +m[4] : null, y: m[5] != null ? +m[5] : null, text: '', ...(m[6] ? { src: m[6] === '成片' ? 'video' : 'live' } : {}) }); continue; }
+        // 条目下面缩进的几行是意见正文
+        const last = s.frame.at(-1);
+        if (last && /^ {3}/.test(l)) last.text += (last.text ? '\n' : '') + l.slice(3);
+      } else if (/^对分镜的意见/.test(sec)) {
+        const m = /^- ([A-Za-z]+\d+)(?:「[^」]*」)?\s*$/.exec(l);
+        if (m) { s.board.push({ beat: m[1], text: '' }); continue; }
+        const last = s.board.at(-1);
+        if (last && /^ {2}/.test(l)) last.text += (last.text ? '\n' : '') + l.slice(2);
+      } else if (/^选的方案/.test(sec)) {
+        const m = /^- ([A-Za-z]+\d+)(?:「[^」]*」)?：方案 (\S+)\s*$/.exec(l);
+        if (m) s.picks[m[1]] = m[2];
+      } else if (/^这几句可以/.test(sec)) {
+        const m = /^- (.+)$/.exec(l);
+        if (m) s.ok.push(...m[1].split('、').map((x) => x.trim()).filter((x) => BEAT_ID.test(x)));
+      } else if (/^整体意见/.test(sec)) {
+        overall.push(l);
+      } else if (/^上次的意见改好没有/.test(sec)) {
+        const m = /^- (.+)：(改好了|没改好|没表态)\s*$/.exec(l);
+        if (!m) continue;
+        const f = /^上次第 \d+ 条 · ([\d.]+) 秒(?: · ([A-Za-z]+\d+))?(?: · 画面[^（]*（x (\d+)，y (\d+)）)?/.exec(m[1]);
+        const b = /^上次对 ([A-Za-z]+\d+) 分镜的意见/.exec(m[1]);
+        s.recheck.push({ what: m[1], status: m[2], t: f ? +f[1] : null, beat: f ? f[2] || null : b ? b[1] : null, x: f && f[3] != null ? +f[3] : null, y: f && f[4] != null ? +f[4] : null });
+      }
+    }
+    // 整体意见是最后一节，去掉末尾的坐标说明
+    s.overall = overall.join('\n').replace(/\n*坐标是 1920×1080 画面里的位置。\s*$/, '').replace(/^\\#/gm, '#').trim();
+    return s;
+  });
+}
+
+/**
+ * 给 agent 的小结：这次意见里要做的事逐条列出，弱一点的 agent 照着做不漏项。
+ *   s 是 parseFeedback 读出的一段；beatIds 是工程里全部台词编号（beats.json），用来列出用户没表态的句子；
+ *   earlier 是更早交的几段：以前说过可以、这次没再提的句子不算没表态
+ */
+export function feedbackTodo(s, beatIds = [], earlier = []) {
+  const join = (a) => a.join('、');
+  const todo = [];
+  if (s.frame.length) todo.push(`画面上要改 ${s.frame.length} 处：第 ${join(s.frame.map((f) => f.n))} 条${s.frame.some((f) => f.x != null) ? '（位置看下面的位置图）' : ''}`);
+  // 没标位置的多半说的是节奏、或那一整句的画面：给出看那一秒前后的命令
+  for (const f of s.frame.filter((f) => f.x == null)) {
+    const from = Math.max(0, f.t - 1).toFixed(1);
+    todo.push(`第 ${f.n} 条没标位置，说的多半是节奏或那一整句的画面：先看那一秒前后，bin/cm sheet <工程目录> --from ${from} --to ${(f.t + 1).toFixed(1)} --every 0.25`);
+  }
+  if (s.board.length) todo.push(`分镜要改：${join([...new Set(s.board.map((b) => b.beat))])}（按“对分镜的意见”改 设计说明.md 里这几句）`);
+  for (const [k, v] of Object.entries(s.picks)) todo.push(`${k} 选了方案 ${v}：分镜表里 ${k} 只留方案 ${v} 那一行，删掉其他方案，台词格里的“方案${v}”也去掉`);
+  const bad = s.recheck.filter((r) => r.status === '没改好');
+  if (bad.length) todo.push(`其中 ${bad.length} 条是上次的意见没改好（开头写着“上次的意见，没改好”）：上次的改法没解决，换个改法`);
+  // 上次的意见用户没点改好没有：不能当改好了
+  const unsure = s.recheck.filter((r) => r.status === RECHECK_NONE);
+  if (unsure.length) todo.push(`上次的意见有 ${unsure.length} 条用户没说改好没有（“上次的意见改好没有”一节里写着“没表态”）：别当改好了；自己对着那一处再看一遍，下次给用户看时请用户点一下`);
+  if (s.overall) todo.push('整体意见：看上面“整体意见”一节');
+  const keep = [];
+  // 同一句既说可以又提了意见：只改意见说的那处，别的别动
+  const commented = new Set([...s.frame.map((f) => f.beat), ...s.board.map((b) => b.beat)]);
+  const okClean = s.ok.filter((b) => !commented.has(b));
+  const okWithNote = s.ok.filter((b) => commented.has(b));
+  if (okClean.length) keep.push(`用户说可以的：${join(okClean)}（这几句别动）`);
+  if (okWithNote.length) keep.push(`${join(okWithNote)} 说可以，也提了意见：只改意见说的那处，这几句别的别动`);
+  const good = s.recheck.filter((r) => r.status === '改好了');
+  if (good.length) keep.push(`上次的意见改好了 ${good.length} 条`);
+  // 以前几次说过可以、这次没再提的：照旧别动
+  const before = new Set(earlier.flatMap((e) => e.ok));
+  const touched = new Set([...s.ok, ...commented, ...Object.keys(s.picks), ...s.recheck.map((r) => r.beat)]);
+  const okBefore = beatIds.filter((b) => before.has(b) && !touched.has(b));
+  if (okBefore.length) keep.push(`以前说过可以、这次没再提的：${join(okBefore)}（照旧别动）`);
+  // 没表态：既没说可以、也没提意见、也没选方案的句子
+  const silent = beatIds.filter((b) => !touched.has(b) && !before.has(b));
+  const lines = ['小结（逐条做完，再给用户看）：'];
+  lines.push(...(todo.length ? todo.map((x) => `  - ${x}`) : ['  - 没有要改的']));
+  if (keep.length) lines.push(...keep.map((x) => `  - ${x}`));
+  if (silent.length) lines.push(`  - 没表态的句子：${join(silent)}（用户没提意见，也没点“这句可以”；下次给用户看时提一句）`);
+  return lines.join('\n');
+}
+
+/** 追加到工程的 审片意见.md：第一次写时加个文件头，之后每次交的意见接在后面 */
+export function appendFeedback(dir, markdown) {
+  const file = path.join(dir, FEEDBACK_FILE);
+  let head = '# 审片意见\n\n在审片台里交的意见，一次一段，新的在最后。\n\n';
+  if (exists(file)) {
+    const old = fs.readFileSync(file, 'utf8');
+    head = !old || /\n\n$/.test(old) ? '' : /\n$/.test(old) ? '\n' : '\n\n';
+  }
+  fs.appendFileSync(file, head + markdown + '\n');
+  console.log(`${logPrefix}[dir=${dir}] 写入 ${FEEDBACK_FILE}，${markdown.length} 字`);
+  return file;
+}
+
+/**
+ * 写文件的接口只接本页面发来的请求：
+ *   带了 Origin 头（浏览器发的）就必须是审片台自己的地址，别的网页借用户浏览器发来的拒掉；
+ *   必须是 JSON（别的网站用表单提交发不出这种类型）
+ */
+export function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (origin) {
+    let u;
+    try { u = new URL(origin); } catch { return false; }
+    // 用 127.0.0.1 或 localhost 打开都算，端口要是审片台自己这个
+    if (!['127.0.0.1', 'localhost'].includes(u.hostname) || +u.port !== req.socket.localPort) return false;
+  }
+  return /application\/json/.test(req.headers['content-type'] || '');
+}
+
+export { MAX_BODY };

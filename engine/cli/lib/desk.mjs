@@ -1,5 +1,7 @@
-// 审片台（cm desk）：本机起一个只读页面，浏览 skill 里的全部资产——动效库（标本、组合示例）、道具、音效和铺底音乐、主题色
-// 每次请求都现读各处来源，不手抄清单，也不写任何文件：
+// 审片台（cm desk）：本机起一个页面，两个用途互不干扰——
+//   浏览 skill 里的全部资产（只读）：动效库（标本、组合示例）、道具、音效和铺底音乐、主题色
+//   审片（review.html）：登记进来的视频工程，给用户看本片、按台词标意见；只往那个工程里追加一个 审片意见.md（见 review.mjs）
+// 每次请求都现读各处来源，不手抄清单；仓库里的文件一个都不写：
 //   动效库 specimens/*/meta.json、templates/*/meta.json（和 cm lib 共用读取和筛选）
 //   道具 props/office.js（说明取每个道具上面的注释）、props/samples.js（示例，页面里画）
 //   音效 engine/sfx/index.json；主题色 engine/runtime/base.css
@@ -7,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startServer, SKILL_ROOT, ENGINE_ROOT } from './server.mjs';
 import { loadLibrary, filterLibrary, readPropDocs, carrierNames, carrierLabel } from './library.mjs';
+import { makeRegistry, projectData, projectStamp, composeFeedback, parseFeedback, appendFeedback, sameOrigin, MAX_BODY, FEEDBACK_FILE } from './review.mjs';
 
 const logPrefix = '[cm desk 审片台]';
 
@@ -119,8 +122,8 @@ export function themeData() {
   };
 }
 
-/** 审片台要的全部数据；每次请求现算 */
-export function deskData() {
+/** 审片台要的全部数据；每次请求现算。projects：登记进来审片的工程（页面顶上给入口） */
+export function deskData(projects = []) {
   const library = libraryData();
   const sound = soundData();
   const uniq = (k) => [...new Set(library.flatMap((i) => arr(i[k])))].filter((v) => v !== 'any');
@@ -133,6 +136,7 @@ export function deskData() {
     props: propDocs(),
     sound,
     theme: themeData(),
+    projects,
   };
 }
 
@@ -147,8 +151,17 @@ function sendJson(res, obj, code = 200) {
  * 起审片台服务：页面在 engine/desk/，/cm/* 照旧映射到 skill 根目录（样片、引擎、道具、音效）
  *   GET /api/desk.json             全部资产和维护提示
  *   GET /api/library?q=&shape=&carrier=&kind=   按 cm lib 的规则筛选，返回命中的 id
+ *   POST /api/projects {dir}       登记一个视频工程来审片（cm desk <工程目录> 发的），返回登记号和审片地址
+ *   GET /api/project?p=<登记号>    审片页要的工程数据：分镜表、成片、以前交过的意见
+ *   GET /api/stamp?p=<登记号>      工程最近一次被改的时间：页面开着时隔几秒问一次，变了就提示用户刷新
+ *   POST /api/feedback?p=<登记号>  用户交的意见，追加到那个工程的 审片意见.md
+ *   /p/<登记号>/…                  登记过的工程里的文件（index.html、out/video.mp4……）
+ * project：启动时就登记的工程目录（可选）
  */
-export function startDesk({ port = 0 } = {}) {
+export async function startDesk({ port = 0, project = null } = {}) {
+  // 工程文件的路由表：登记时往里加 /p/<id>/ → 工程目录；静态服务每次请求都现查这张表
+  const routes = {};
+  const registry = makeRegistry(routes);
   const guard = (fn) => (req, res, body, u) => {
     try {
       fn(req, res, body, u);
@@ -157,16 +170,66 @@ export function startDesk({ port = 0 } = {}) {
       sendJson(res, { error: e.message }, 500);
     }
   };
-  return startServer(DESK_ROOT, {
+  // 读请求体：超过上限就拒
+  const readJson = (body) => {
+    if (Buffer.byteLength(body) > MAX_BODY) throw Object.assign(new Error('内容太大'), { code: 413 });
+    try { return JSON.parse(body || '{}'); } catch { throw Object.assign(new Error('不是 JSON'), { code: 400 }); }
+  };
+  const write = (fn) => guard((req, res, body, u) => {
+    if (!sameOrigin(req)) return sendJson(res, { error: '只接审片台自己页面发来的请求' }, 403);
+    try {
+      fn(req, res, readJson(body), u);
+    } catch (e) {
+      sendJson(res, { error: e.message }, [400, 404, 413].includes(e.code) ? e.code : 400);
+    }
+  });
+  const proj = (u) => {
+    const id = u.searchParams.get('p') || '';
+    const dir = registry.get(id);
+    if (!dir) throw Object.assign(new Error('这个视频没在审片台登记：请 agent 重新跑一次 cm desk <工程目录>，再刷新页面'), { code: 404 });
+    return { id, dir };
+  };
+  const srv = await startServer(DESK_ROOT, {
     port,
+    extraRoutes: routes,
     // 字体和 GSAP 不会在看的过程中变，允许缓存；样片、meta.json 不缓存，维护者改了刷新就能看到
     cacheable: /^\/cm\/(engine\/fonts\/|vendor\/)/,
     handlers: {
-      'GET /api/desk.json': guard((req, res) => sendJson(res, deskData())),
+      'GET /api/desk.json': guard((req, res) => sendJson(res, deskData(registry.list().map(({ id, name }) => ({ id, name }))))),
+      'POST /api/projects': write((req, res, b) => {
+        // 不给目录时不能按当前目录算
+        if (!b.dir || typeof b.dir !== 'string') throw new Error('要给工程目录：{ "dir": "/绝对路径" }');
+        const r = registry.add(b.dir);
+        sendJson(res, { ...r, review: '/review.html?p=' + r.id });
+      }),
+      'GET /api/projects': guard((req, res) => sendJson(res, { projects: registry.list() })),
+      'GET /api/project': guard((req, res, body, u) => {
+        let p;
+        try { p = proj(u); } catch (e) { return sendJson(res, { error: e.message }, 404); }
+        sendJson(res, projectData(p.id, p.dir, libraryData()));
+      }),
+      'GET /api/stamp': guard((req, res, body, u) => {
+        let p;
+        try { p = proj(u); } catch (e) { return sendJson(res, { error: e.message }, 404); }
+        sendJson(res, { changed: projectStamp(p.dir) });
+      }),
+      'POST /api/feedback': write((req, res, b, u) => {
+        const p = proj(u);
+        // 用户对上次意见说了“改好了/没改好”：上次那段从文件里按标题找（同一分钟交了两次取后一次）
+        const file = path.join(p.dir, FEEDBACK_FILE);
+        const of = b && b.recheck && b.recheck.of;
+        const prev = of && fs.existsSync(file) ? parseFeedback(fs.readFileSync(file, 'utf8')).filter((x) => x.title === of).at(-1) || null : null;
+        const md = composeFeedback(b, new Date(), prev);
+        appendFeedback(p.dir, md);
+        sendJson(res, { file: FEEDBACK_FILE, path: path.join(p.dir, FEEDBACK_FILE), markdown: md });
+      }),
       'GET /api/library': guard((req, res, body, u) => {
         const f = Object.fromEntries(['q', 'shape', 'carrier', 'kind'].map((k) => [k, u.searchParams.get(k) || undefined]));
         sendJson(res, { ids: filterLibrary(loadLibrary(), f).map((i) => i.id) });
       }),
     },
   });
+  if (project) srv.project = registry.add(project);
+  srv.registry = registry;
+  return srv;
 }

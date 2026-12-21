@@ -43,6 +43,8 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .issues { margin-left: auto; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--ink-3); border: 1px solid var(--line); background: var(--surface); }
 .issues i { font-style: normal; font-weight: 650; }
 .issues.has { color: var(--warn); border-color: #FFD2A8; background: var(--warn-soft); }
+.issues.rv-entry { color: #0B4FC2; border-color: #C9DDFF; background: var(--accent-soft); font-weight: 600; }
+.issues.rv-entry + .issues { margin-left: 0; }
 
 main { padding: 24px 32px 64px; }
 .lead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; color: var(--ink-3); }

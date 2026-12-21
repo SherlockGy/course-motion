@@ -30,6 +30,8 @@ description: |
 维护 flows/maintain.md：改本仓库（库、引擎、命令行、文档），不碰用户的工程
 
 审片台 flows/desk.md：bin/cm desk 起一个本机页面，浏览库里的动效、道具、音效、主题色和维护提示；只读
+  分镜、制作、完善给用户审时，bin/cm desk <工程目录> 起审片页：用户看视频、在画面上标意见，
+  意见写回工程的 审片意见.md，bin/cm feedback <工程目录> 读回来
 
 本仓库就是这个 skill：
 course-motion/
@@ -47,7 +49,7 @@ course-motion/
 | 词 | 意思 |
 |---|---|
 | 逐字稿 | 每句台词的定稿文字。用户写，本 skill 不写 |
-| 工程 | 一个视频的目录（放在本仓库外面）：`beats.json` 台词和时长、`scene.js` 画面、`设计说明.md`、`out/` 成片 |
+| 工程 | 一个视频的目录（放在本仓库外面）：`beats.json` 台词和时长、`scene.js` 画面、`设计说明.md`、`out/` 成片、`审片意见.md` 用户在审片页交的意见 |
 | 分镜表 | `设计说明.md` 里每句台词一行：观众要得到什么、落在什么东西上、怎么演、焦点和镜头、卡在哪个词上。标题下那一行写“分镜状态：待确认”或“分镜状态：已确认（日期）” |
 | 标本、组合示例 | 库里现成的演法。标本是一个几秒的动效亮点，组合示例是一整段示范；都带样片 |
 | 机检 | `bin/cm check`。错误必须修；提醒可以写明理由放行 |
@@ -61,7 +63,7 @@ course-motion/
 | 只有主题或想法，还没有逐字稿 | 停下：请用户先写好逐字稿或脚本 | — |
 | 有逐字稿，还没有用户确认过的分镜表 | 分镜 | [flows/storyboard.md](flows/storyboard.md) |
 | 用户自带分镜（表格、文档、口述），说“照这个做” | 分镜（转写自带分镜） | [flows/storyboard.md](flows/storyboard.md) |
-| 工程的 `设计说明.md` 标题下写着“分镜状态：已确认”，还没出成片 | 制作 | [flows/make.md](flows/make.md) |
+| 工程的 `设计说明.md` 标题下写着“分镜状态：已确认”，还没出成片；或成片刚做好、用户还没点头 | 制作 | [flows/make.md](flows/make.md) |
 | 已经做出来的视频要改动效（有工程目录，或只有成片） | 完善 | [flows/improve.md](flows/improve.md) |
 | 加或改标本、组合示例、道具、动作、机检、命令行、本 skill 的文档 | 维护 | [flows/maintain.md](flows/maintain.md) |
 | 想浏览库里有哪些动效、看样片，或者看道具、音效、主题色 | 审片台 | [flows/desk.md](flows/desk.md) |

@@ -37,6 +37,8 @@ Windows 的命令提示符里把 `bin/cm` 换成 `bin\cm.cmd`。
 
 ```sh
 bin/cm desk                            # 审片台：浏览器里看全部动效、道具、音效、主题色（只读）
+bin/cm desk my-proj                    # 审片：用户在浏览器里看这个视频、在画面上标意见，写回 my-proj/审片意见.md
+bin/cm feedback my-proj                # 读用户最近交的审片意见，导出意见位置图
 bin/cm lib --q 压缩                    # 按台词关键词查动效库
 bin/cm lib press-compress              # 看一项的详情和调用写法
 bin/cm new my-proj --from lock-frame   # 从示范复制出新工程

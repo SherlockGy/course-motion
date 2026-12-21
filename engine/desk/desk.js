@@ -552,6 +552,9 @@
     }
     renderCounts();
     renderPill();
+    // 登记了要审的视频（cm desk <工程目录>）：顶栏给入口，在新标签页打开审片页
+    const pill = document.getElementById('issues-pill');
+    (D.projects || []).forEach((p) => pill.insertAdjacentHTML('beforebegin', `<a class="issues rv-entry" href="/review.html?p=${encodeURIComponent(p.id)}" target="_blank" title="审这个视频">审片：${esc(p.name)} ↗</a>`));
     ensurePropList();
     route();
   }

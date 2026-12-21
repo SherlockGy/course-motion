@@ -81,11 +81,22 @@
 
 ## 改审片台
 
-- 页面在 `engine/desk/`，数据由 `engine/cli/lib/desk.mjs` 读出来
-- 只读，不随具体任务改：页面不写文件；内容一律现读库里的文件（各 `meta.json`、`props/`、`engine/sfx/index.json`、`engine/runtime/base.css`），不手抄清单
+- 页面在 `engine/desk/`：看库里资产的是 `index.html`，审一个视频的是 `review.html`
+- 两种用途分开，互不影响，都不随具体任务改：
+  - 资产页：只读；数据由 `engine/cli/lib/desk.mjs` 读，内容一律现读库里的文件（各 `meta.json`、`props/`、`engine/sfx/index.json`、`engine/runtime/base.css`），不手抄清单
+  - 审片页：数据由 `engine/cli/lib/review.mjs` 读；只往登记过的工程里追加 `审片意见.md`，不写别的文件；写的接口只接审片台自己页面发来的 JSON
 - 筛选和 `bin/cm lib` 共用 `engine/cli/lib/library.mjs` 的 `filterLibrary`，不另写一套
 - 主题色写成 `engine/runtime/base.css` 里的 `[data-theme='名字'] { … }` 块，审片台按这个格式读
-- 改完跑 `node tests/run.mjs desk`
+- `审片意见.md` 的格式：`review.mjs` 的 `composeFeedback` 写，`parseFeedback` 读，改一处另一处跟着改
+  - 读的地方：`bin/cm feedback`（和它末尾的小结 `feedbackTodo`）、审片页的“上次的意见改好没有”和“以前交过的意见”
+  - 复查上次意见的键：上次画面上的第 n 条是 `f<n>`、对分镜的第 k 条是 `b<k>`，`review.js` 的 `lastItems` 和 `review.mjs` 的 `recheckLines` 要对得上；没改好的重新列入时，时间和画面用页面交来的 `recheck.at`（用户实际去看的那一刻）
+  - 用户写的字进文件时不能打断格式：条目正文缩进，整体意见行首的 `#` 转义，读回时还原
+- “工程改过”的范围：`review.mjs` 的 `sourceFiles` 和 `render.mjs` 的 `projectFingerprint` 看同一批文件（审片还去掉 `设计说明.md`）；`审片意见.md` 两边都不算
+  - “上次交的意见之后 agent 动没动过”用 `sourceStamp`（源文件和分镜，不算成片）：渲染中途交的意见，渲染写完不等于按意见改过；页面开着时提示刷新用 `projectStamp`（算上成片）
+  - 审片台常驻、页面每 4 秒问一次，遍历工程要防符号链接转圈、限文件数
+- 发给用户的那段话由 `review.mjs` 的 `reviewMessage` 按工程现在的样子生成，透镜里不另写；起审片页时提醒 agent 先改的（`designWarnings`）也在那里
+- 分镜表是写给 agent 的，审片页给用户看时换成大白话：`review.js` 的 `COL_LABEL`（列名）、`plain`（库条目 id 换成中文标题，路径列里的说法换成大白话；屏上的字、卡点词照原样）
+- 改完跑 `node tests/run.mjs desk review`
 
 ## 加或改机检
 
@@ -127,8 +138,10 @@
 - **有意重复**：下面这些在几个透镜里各有一份，改一处，搜一遍同步其他几处
   - 人审清单：`make.md`、`improve.md`
   - 画面上禁止的几条：两份人审清单的“禁止”、`storyboard.md` 的“禁止”
-  - 设计说明的格式（分镜状态那一行、分镜表表头）：`storyboard.md` 第 9 步、`improve.md` 第 5 步，以及 `SKILL.md` 术语里的“分镜表”
+  - 设计说明的格式（分镜状态那一行、分镜表表头、一句几个方案的写法）：`storyboard.md` 第 9 步、`improve.md` 第 5 步，以及 `SKILL.md` 术语里的“分镜表”
+    - 审片页按这些名字读：分镜状态那一行、表头第一格“台词”、台词格开头的编号和“方案A”这类写法在 `engine/cli/lib/review.mjs` 的 `parseDesign`，各列的显示顺序和给用户看的列名在 `engine/desk/review.js` 的 `PLAN_COLS`、`COL_LABEL`，路径的说法（原样参考、参考修改、原创）在同一文件的 `plain`
   - 道具和声音的写法：`make.md` 第 3 步、`improve.md` 第 6 步
+  - 给用户审时起审片页、发话、读意见那几条：`storyboard.md` 第 10 步、`make.md` 第 5 步、`improve.md` 第 8 步
   - 环境检查那一步、“下面的 `bin/cm` 都指……”那一句、“用到的命令”表里同一条命令的那一行：各透镜
     - 例外：`desk.md` 的环境检查只要求 Node.js 和引擎依赖两项通过，有意和其他透镜不同
 - **主文档各块不重复**：一个概念只在一块里解释

@@ -9,14 +9,15 @@ import { loadLibrary, printList, printDetail, projectSource } from './lib/librar
 import { loadCheckCodes, printRules } from './lib/codes.mjs';
 import { runDoctor, printDoctor } from './lib/doctor.mjs';
 import { startDesk } from './lib/desk.mjs';
+import { isProject, parseFeedback, feedbackTodo, reviewMessage, designWarnings, FEEDBACK_FILE } from './lib/review.mjs';
 
 // 要开浏览器的模块（依赖 puppeteer-core）用到时才引入：依赖还没装好时，doctor、rules、lib、new、sfx 仍能用
-let launch, openProject, renderVideo, projectFingerprint, run, makeSheet, makeStill, defaultTimes, checkProject;
+let launch, openProject, renderVideo, projectFingerprint, run, makeSheet, makeStill, makeMarked, defaultTimes, checkProject;
 async function loadBrowserModules() {
   try {
     ({ launch, openProject } = await import('./lib/browser.mjs'));
     ({ renderVideo, projectFingerprint, run } = await import('./lib/render.mjs'));
-    ({ makeSheet, makeStill, defaultTimes } = await import('./lib/sheet.mjs'));
+    ({ makeSheet, makeStill, makeMarked, defaultTimes } = await import('./lib/sheet.mjs'));
     ({ checkProject } = await import('./lib/check.mjs'));
   } catch (e) {
     if (e.code === 'ERR_MODULE_NOT_FOUND') {
@@ -36,6 +37,10 @@ function printHelp() {
                                            查动效库：列出标本和组合示例，可按形状、载体、关键词筛
   cm lib <id>                              看一项的详情：亮点、角色、调用写法、适用与不适用、样片位置
   cm desk [--port 5174]                    审片台：浏览器里看库里全部资产（动效样片、道具、音效、主题色）和维护提示，只读
+  cm desk <工程目录> [--port 5174]          审片：给用户看这个视频（成片或实时画面），按台词在画面上标意见；
+                                           用户点“交给 agent”后意见追加到 <工程目录>/审片意见.md
+  cm feedback <工程目录> [--all]            读用户最近交的审片意见（--all 读全部），画面上的每条意见导出一张位置图：
+                                           那一刻的画面，红圈是用户点的位置
   cm new <工程目录> --from <id>            从标本示范或组合示例复制出一个新工程（只复制，不改库里的东西）
                                            空白起步用 --from _blank；旧写法 --template <模板名> 仍可用
   cm preview <工程目录> [--port 5173]       本地预览，浏览器打开后可拖动时间轴
@@ -58,6 +63,12 @@ function printHelp() {
                                            磁盘剩余低于 --min-free（默认 150）MB 时暂停，腾出空间后自动继续
 
 输出文件默认放在 <工程目录>/out/ 下。`);
+}
+
+// 打印给 agent 照抄的命令里的路径：带空格、引号这类字符时加上引号（Windows 用双引号）
+function shellArg(p) {
+  if (/^[\w\/.:\-\u4e00-\u9fff]+$/.test(p)) return p;
+  return process.platform === 'win32' ? `"${p}"` : `'${p.replace(/'/g, `'\\''`)}'`;
 }
 
 function parseArgs(argv) {
@@ -216,7 +227,8 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const args = parseArgs(rest);
 
-  if (!cmd || cmd === 'help' || cmd === '--help') return printHelp();
+  // 任何命令后面带 --help / -h 都只打印帮助，不真的执行（否则 cm desk --help 会去起审片台、cm render --help 会开始渲染）
+  if (!cmd || ['help', '--help', '-h'].includes(cmd) || args.help || args._.includes('-h')) return printHelp();
 
   if (cmd === 'lib') {
     const items = loadLibrary();
@@ -250,12 +262,25 @@ async function main() {
 
   if (cmd === 'rules') return printRules(loadCheckCodes());
 
-  // 审片台：不需要工程目录；一直运行到 Ctrl+C
+  // 审片台：不带工程目录是浏览库里的资产；带工程目录是审这个视频。一直运行到 Ctrl+C
   if (cmd === 'desk') {
     const port = +(args.port || 5174);
+    const proj = args._[0] ? path.resolve(args._[0]) : null;
+    if (proj && !isProject(proj)) {
+      console.error(`不是视频工程（要有 index.html 和 beats.json）：${proj}`);
+      process.exit(1);
+    }
+    // 审片地址，和照抄给用户的那段话；用户交了意见后怎么读
+    const reviewLine = (base, id) => {
+      const u = `${base}/review.html?p=${id}`;
+      const msg = reviewMessage(proj, u).split('\n').map((l) => '  ' + l).join('\n');
+      // 分镜表里会让用户看糊涂的地方，先告诉 agent
+      const warn = designWarnings(proj).map((w) => `先改：${w}\n`).join('');
+      return `${warn}审片地址：${u}\n发给用户（照抄，口气可以改）：\n${msg}\n用户说看完了：bin/cm feedback ${shellArg(proj)}（意见在 ${path.join(proj, FEEDBACK_FILE)}）`;
+    };
     let srv;
     try {
-      srv = await startDesk({ port });
+      srv = await startDesk({ port, project: proj });
     } catch (e) {
       if (e.code !== 'EADDRINUSE') throw e;
       // 占着端口的就是审片台：直接给地址（页面每次打开都现读库里的文件，开着的那个看到的也是最新的）
@@ -265,13 +290,22 @@ async function main() {
         .then((d) => Array.isArray(d?.library))
         .catch(() => false);
       if (isDesk) {
-        console.log(`审片台已经开着，地址：${opened}/  （不是这次启动的，用完不用停）`);
+        if (proj) {
+          // 开着的审片台登记这个工程，就能审了
+          const r = await fetch(`${opened}/api/projects`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dir: proj }), signal: AbortSignal.timeout(5000) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) { console.error(`审片台已经开着，但登记这个工程失败：${d.error || r.status}`); process.exit(1); }
+          console.log(`审片台已经开着，已登记这个工程（这次没有再起一个：之前是你起的，收尾时照样停掉它；不是你起的不用管）。\n${reviewLine(opened, d.id)}`);
+          return;
+        }
+        console.log(`审片台已经开着，地址：${opened}/  （这次没有再起一个：之前是你起的，收尾时照样停掉它；不是你起的不用管）`);
         return;
       }
       console.error(`端口 ${port} 被别的程序占着：加 --port ${port + 1} 换一个端口再跑`);
       process.exit(1);
     }
-    console.log(`审片台地址：${srv.url}/  （只读，每次打开都是最新的；Ctrl+C 结束）`);
+    if (srv.project) console.log(reviewLine(srv.url, srv.project.id));
+    console.log(`审片台地址：${srv.url}/  （库里的资产，只读；每次打开都是最新的；Ctrl+C 结束）`);
     // 道具和主题色页要用引擎依赖里的 gsap 画；没装时动效库、音效照常能看，只是那两页画不出来
     if (!fs.existsSync(path.join(ENGINE_ROOT, 'node_modules/gsap/dist/gsap.min.js'))) {
       console.error('提醒：引擎依赖还没装，“道具”“主题色”两页会画不出来。先跑 bin/cm doctor，按它说的装好再刷新页面');
@@ -345,6 +379,36 @@ async function main() {
         console.log('\n写了理由放行的提醒（S.allow）：');
         info.allows.forEach((a) => console.log(`  ${a.code}  ${a.scene}${a.target ? ' / ' + a.target : ''}${a.from != null ? `  ${fmt(a.from)} → ${fmt(a.to)}` : ''}  ${a.reason}`));
       }
+    });
+  }
+
+  // 读审片意见：打印最近一次交的（--all 全部），画面上的意见导出位置图
+  if (cmd === 'feedback') {
+    const logPrefix = `[cm feedback 读审片意见][dir=${dir}]`;
+    const file = path.join(dir, FEEDBACK_FILE);
+    const secs = fs.existsSync(file) ? parseFeedback(fs.readFileSync(file, 'utf8')) : [];
+    if (!secs.length) {
+      console.log(`还没有审片意见：用户还没在审片页点“交给 agent”（应在 ${file}）`);
+      return;
+    }
+    const pick = args.all ? secs : secs.slice(-1);
+    console.log(pick.map((x) => x.raw).join('\n\n'));
+    if (!args.all && secs.length > 1) console.log(`\n（这是第 ${secs.length} 次交的意见；以前的 ${secs.length - 1} 次加 --all 看）`);
+    // 小结：最近一次要做的事逐条列出；没表态的句子按 beats.json 里的全部台词算
+    let beatIds = [];
+    try { beatIds = (JSON.parse(fs.readFileSync(path.join(dir, 'beats.json'), 'utf8')).beats || []).map((b) => b.id).filter(Boolean); } catch (e) { console.error(`${logPrefix} 读不了 beats.json，小结里不列没表态的句子：${e.message}`); }
+    console.log('\n' + feedbackTodo(secs.at(-1), beatIds, secs.slice(0, -1)));
+    const items = pick.flatMap((x) => x.frame);
+    if (!items.length) return;
+    return withServer(dir, async (url) => {
+      const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const cells = items.map((it) => ({ ...it, meta: `<b>${it.n}. ${it.t.toFixed(2)}s</b>${it.beat ? `<i>${it.beat}</i>` : ''}<span>${esc(it.text.split('\n')[0].slice(0, 30))}</span>${it.x == null ? '<em>没标位置</em>' : ''}` }));
+      const target = args.o ? withParent(path.resolve(args.o)) : numbered(path.join(dir, 'out', 'feedback.png'));
+      const hits = await makeMarked(url, cells, target, { title: `${path.basename(dir)} · 审片意见位置 · 画面是工程现在的样子` });
+      console.log(`\n已导出意见位置图（${items.length} 格，红圈是用户点的位置；画面是工程现在的样子，改过的地方会和用户看到的不同）：${target}`);
+      // 点的位置上是哪个元素：类名拿去 scene.js、style.css 里找
+      const lines = items.map((it, i) => (it.x == null ? null : `  第 ${it.n} 条（${it.t.toFixed(2)} 秒）：${hits[i].length ? hits[i].join(' ← ') : '没点在元素上（空白处或背景）'}`)).filter(Boolean);
+      if (lines.length) console.log(`用户点的位置上现在是（从上往下，← 后面是它下面那层）：\n${lines.join('\n')}`);
     });
   }
 

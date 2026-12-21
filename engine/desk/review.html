@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>审片 · course-motion</title>
+<!-- 审片：看一个视频工程（成片或实时画面），按台词在画面上标意见，交给 agent。地址 review.html?p=<登记号>，由 cm desk <工程目录> 给出 -->
+<link rel="stylesheet" href="desk.css">
+<link rel="stylesheet" href="review.css">
+<script src="/cm/engine/runtime/icons.js"></script>
+</head>
+<body class="rv-body">
+<header class="top rv-top">
+  <div class="brand"><b>审片</b><span id="pname">正在读……</span></div>
+  <div class="seg" id="view" hidden>
+    <button data-view="board" title="逐句看分镜：每句要做到什么、参考的样片，在这句下面写意见">分镜</button>
+    <button data-view="stage" title="看画面：成片或实时画面，在画面上标位置写意见">画面</button>
+  </div>
+  <div class="seg" id="src" hidden>
+    <button data-mode="video" title="渲染出来的成片，有声音">成片</button>
+    <button data-mode="live" title="按 agent 刚改好的样子现场画出来，不用等渲染；没有声音。成片是渲染好的视频文件，有声音">实时画面</button>
+  </div>
+  <span class="chip" id="state" hidden></span>
+  <a class="rv-link" href="/#lib" target="_blank" title="在新标签页打开动效库">动效库 ↗</a>
+  <button class="rv-submit" id="submit" disabled>交给 agent <i id="count">0</i></button>
+</header>
+<div class="rv" id="rv">
+  <section class="rv-l">
+    <div class="rv-banner" id="banner" hidden></div>
+    <div class="rv-board" id="board" hidden></div>
+    <div class="rv-stage" id="stagebox">
+      <div class="rv-frame" id="frame">
+        <video id="vid" playsinline preload="auto" hidden></video>
+        <iframe id="live" tabindex="-1"></iframe>
+        <div class="rv-pins" id="pins"></div>
+        <div class="rv-hint" id="hint" hidden>点画面上有问题的地方，标出位置</div>
+      </div>
+    </div>
+    <div class="ctrl" id="ctrl">
+      <button data-a="play" title="播放 / 暂停（空格）">▶</button>
+      <button data-a="back" title="后退一帧（←），按住 Shift 退 1 秒">‹ 帧</button><button data-a="fwd" title="前进一帧（→），按住 Shift 进 1 秒">帧 ›</button>
+      <span class="time" id="tm">0.00 / 0.00 s</span>
+      <button data-a="prev" title="上一句（↑）">‹ 句</button><button data-a="next" title="下一句（↓）">句 ›</button>
+      <span class="sep"></span>
+      <button data-rate="0.5" title="播放速度">0.5×</button><button data-rate="1" class="on" title="播放速度">1×</button>
+      <span class="sep"></span>
+      <button data-a="mute" title="声音开关（只有成片有声音）">声音 开</button>
+    </div>
+    <div class="rv-tl" id="tl"><div class="rv-tl-in" id="tlin"></div></div>
+  </section>
+  <aside class="rv-r">
+    <div class="rv-recheck" id="recheck" hidden></div>
+    <div class="rv-beat" id="beat"></div>
+    <div class="rv-note" id="notebox">
+      <h4>这一刻的意见 <span class="small" id="notewhere"></span></h4>
+      <textarea id="note" rows="3" maxlength="2000" placeholder="例如：这个章压住了标签上的字。先暂停，在画面上点一下标出位置，再写；写完点“记下”（或 ⌘/Ctrl+Enter）"></textarea>
+      <div class="rv-row">
+        <span class="small" id="pinstate">还没标位置（可以不标）</span>
+        <button class="rv-btn" id="add" disabled>记下</button>
+      </div>
+      <div class="small rv-tooverall">对整段的感觉（节奏、配色），<button id="tooverall">写在最下面的“整体意见” ↓</button></div>
+    </div>
+    <div class="rv-plan" id="plan"></div>
+    <div class="rv-items">
+      <h4>已记下的意见 <span class="small" id="itemcount"></span></h4>
+      <div id="items"></div>
+    </div>
+    <div class="rv-overall" id="overallbox">
+      <h4>整体意见（可不写；交的时候一起带上）</h4>
+      <textarea id="overall" rows="3" maxlength="4000" placeholder="节奏、配色、整体感觉……"></textarea>
+    </div>
+    <details class="rv-history" id="history" hidden><summary>以前交过的意见 <span id="histn"></span></summary><div class="rv-hist" id="histtext"></div></details>
+  </aside>
+</div>
+<div class="rv-update" id="update" hidden>agent 刚改了这个视频（或重新渲染了）。刷新一下看最新的：已记下的意见不会丢 <button id="reload">刷新</button></div>
+<div id="overlay" class="overlay" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="review.js"></script>
+</body>
+</html>

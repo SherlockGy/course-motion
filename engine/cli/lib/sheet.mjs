@@ -93,6 +93,78 @@ export async function makeStill(baseUrl, t, out) {
   }
 }
 
+/**
+ * 审片意见的位置图：每条意见一格，取那一刻的画面，在用户点的位置画红圈和序号。
+ * items：[{ n, t, x, y, meta }]，x、y 是 1920×1080 画面里的坐标，没标位置的不画圈
+ */
+export async function makeMarked(baseUrl, items, out, { cols = 3, cellW = 600, title = '' } = {}) {
+  const browser = await launch();
+  try {
+    const { page } = await openProject(browser, baseUrl);
+    const cells = [];
+    const hits = [];
+    for (const it of items) {
+      await seek(page, it.t);
+      hits.push(it.x == null ? [] : await page.evaluate(hitAt, it));
+      // 圈画在最上层，截完就拿掉，不影响下一格
+      await page.evaluate(({ x, y, n }) => {
+        if (x == null) return;
+        const m = document.createElement('div');
+        m.id = 'cm-review-mark';
+        m.style.cssText = `position:fixed;left:${x - 48}px;top:${y - 48}px;width:96px;height:96px;border-radius:50%;border:8px solid #F0453A;box-shadow:0 0 0 4px #fff,0 4px 24px rgba(0,0,0,.45);z-index:2147483647;pointer-events:none;box-sizing:border-box`;
+        const b = document.createElement('div');
+        b.textContent = n;
+        b.style.cssText = 'position:absolute;right:-30px;top:-30px;min-width:44px;height:44px;padding:0 8px;border-radius:22px;background:#F0453A;color:#fff;font:700 28px/44px sans-serif;text-align:center;box-shadow:0 0 0 4px #fff';
+        m.appendChild(b);
+        document.body.appendChild(m);
+      }, it);
+      const buf = await page.screenshot({ type: 'jpeg', quality: 85 });
+      await page.evaluate(() => document.getElementById('cm-review-mark')?.remove());
+      cells.push({ data: Buffer.from(buf).toString('base64'), meta: it.meta });
+    }
+    await layoutSheet(browser, cells, out, { cols: Math.min(cols, cells.length), cellW, title });
+    return hits;
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * 在页面里跑：(x, y) 这一点上看得见的元素，从上往下最多两个，写成“标签.类名「字」”，
+ * agent 拿类名去 scene.js、style.css 里找。铺满画面的容器（舞台、镜头）和透明的跳过；
+ * 引擎给一些元素关了鼠标响应，找之前临时全部打开
+ */
+function hitAt({ x, y }) {
+  const st = document.createElement('style');
+  st.textContent = '* { pointer-events: auto !important; }';
+  document.head.appendChild(st);
+  const els = document.elementsFromPoint(x, y);
+  st.remove();
+  const full = innerWidth * innerHeight;
+  // 自己和祖先的透明度乘起来，看不见的不算
+  const seen = (e) => {
+    let o = 1;
+    for (let p = e; p && p.nodeType === 1; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.visibility === 'hidden' || cs.display === 'none') return false;
+      o *= +cs.opacity;
+    }
+    return o > 0.05;
+  };
+  const out = [];
+  for (const e of els) {
+    if (e === document.documentElement || e === document.body || e.id === 'cm-review-mark') continue;
+    const r = e.getBoundingClientRect();
+    if (r.width * r.height > full * 0.5 || !seen(e)) continue;
+    const cls = [...e.classList].slice(0, 2);
+    const name = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (cls.length ? '.' + cls.join('.') : '');
+    const txt = (e.innerText || e.textContent || '').trim().replace(/\s+/g, ' ');
+    out.push(txt ? `${name}「${txt.length > 30 ? txt.slice(0, 30) + '…' : txt}」` : name);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
 export function escapeHtml(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
