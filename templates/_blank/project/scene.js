@@ -16,7 +16,7 @@ CM.scene('main', { from: 'L01', to: 'L02', pre: 0.6, post: 1.4 }, (tl, S) => {
   // S.appear(sheet, { at: T('L01'), sfx: 'pop' });
 
   // 3. 结论停留：画面有意静止时声明理由
-  // S.hold(T('L02.end'), 1.4, '结论停留');
+  // S.hold(T('L02.end'), 1.4, '结论停留：写停在哪个结果上，例如“错的那一位已圈出”');
 });
 
 CM.init({ beats: 'beats.json' });

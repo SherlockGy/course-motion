@@ -1075,8 +1075,8 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     // 和体检一样，满 2.5 秒就算（留一点浮点余量）
     const deadRuns = stillRuns((d) => d.dead).filter(([a, b]) => b - a >= STATIC_DEAD - 1e-6);
     const nearRuns = stillRuns((d) => d.diff < STILL_PIX.nearArea).filter(([a, b]) => b - a > STATIC_NEAR);
-    const tail = '如果是有意停留，用 S.hold() 声明理由；不要加装饰动画来躲这条检查';
-    for (const [a, b] of deadRuns) add('static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 完全不动（${(b - a).toFixed(1)} 秒），交付前体检会报死帧。给这段加一个跟着台词走的动作（例如慢慢推近正在讲的东西）；${tail}`);
+    const tail = '回分镜表看这句让主角物件发生了什么，把那个动作演出来；慢慢推近、加装饰动画都不算。只有结果刚出来、要给观众看清时，才用 S.hold() 声明，理由写停在哪个结果上（“配音在讲”不算）';
+    for (const [a, b] of deadRuns) add('static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 完全不动（${(b - a).toFixed(1)} 秒），交付前体检会报死帧。${tail}`);
     for (const [a, b] of nearRuns) {
       if (deadRuns.some(([x, y]) => x < b && y > a)) continue;
       add('static_span', a, `画面从 ${a.toFixed(1)}s 到 ${b.toFixed(1)}s 几乎不变（${(b - a).toFixed(1)} 秒）。${tail}`);

@@ -274,7 +274,7 @@ async function main() {
     const reviewLine = (base, id) => {
       const u = `${base}/review.html?p=${id}`;
       const msg = reviewMessage(proj, u).split('\n').map((l) => '  ' + l).join('\n');
-      // 分镜表里会让用户看糊涂的地方，先告诉 agent
+      // 分镜里没想完、或会让用户看糊涂的地方，先告诉 agent
       const warn = designWarnings(proj).map((w) => `先改：${w}\n`).join('');
       return `${warn}审片地址：${u}\n发给用户（照抄，口气可以改）：\n${msg}\n用户说看完了：bin/cm feedback ${shellArg(proj)}（意见在 ${path.join(proj, FEEDBACK_FILE)}）`;
     };

@@ -253,7 +253,7 @@ CM.scene('boundary', { from: 'L01', to: 'L05', pre: 0.6, post: 1.4 }, (tl, S) =>
   S.cue(sealAt + 0.1, 'success');
   const keep = Props.note(cam, { x: 800, y: 124, text: CONFIG.notes.keep, tone: 'good', iconName: 'shield-check', size: 52 });
   S.noteIn(keep, { at: sealAt + 0.35 });
-  S.hold(sealAt + 1.2, S.dur - sealAt - 1.2, '结论停留，给观众读完和消化的时间');
+  S.hold(sealAt + 1.2, S.dur - sealAt - 1.2, '结论停留：边界合拢变绿，名单留在边界内，留给观众看清');
 });
 
 CM.init({ beats: 'beats.json' });

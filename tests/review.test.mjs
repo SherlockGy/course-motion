@@ -15,7 +15,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { startDesk } from '../engine/cli/lib/desk.mjs';
-import { parseDesign, libraryRefs, composeFeedback, parseFeedback, feedbackTodo, reviewMessage, designWarnings, appendFeedback, projectId, projectData, sourceFiles, FEEDBACK_FILE } from '../engine/cli/lib/review.mjs';
+import { parseDesign, libraryRefs, composeFeedback, parseFeedback, feedbackTodo, reviewMessage, designWarnings, readChanges, appendFeedback, projectId, projectData, sourceFiles, FEEDBACK_FILE } from '../engine/cli/lib/review.mjs';
 import { loadLibrary } from '../engine/cli/lib/library.mjs';
 import { launch } from '../engine/cli/lib/browser.mjs';
 import { projectFingerprint } from '../engine/cli/lib/render.mjs';
@@ -336,6 +336,48 @@ try {
     await page.click('#doneok');
     await sleep(300);
     ok('交完、agent 还没改：卡片上标出交过的选择，不像是丢了', await page.evaluate(() => /已交给 agent：选了方案 A/.test(document.querySelector('.rv-card[data-card="D3"] .rv-sent')?.textContent || '') && /这句可以/.test(document.querySelector('.rv-card[data-card="D1"] .rv-sent')?.textContent || '')));
+
+    // 5a. 分镜没确认时，起审片页前查有没有想完：段落表、每句的画面变化
+    const pb = (x) => readChanges(x).problem;
+    ok('什么变了：写清哪样东西从什么样变成什么样的，不提醒', ['退款率：3% → 划掉，改成 8%', '门: 关着 -> 开了一条缝；钥匙：在手里 → 插在锁里'].every((x) => pb(x) === null) && readChanges('门：关着 → 开了').changes[0].what === '门');
+    ok('什么变了：没写哪样东西、没写原来的样子、写成一串步骤的，算没写成', ['整块变红', '门立起 → 钥匙滑过来 → 复制四把', '门：→ 开了', '门：开了', '', undefined].every((x) => pb(x) === 'shape'));
+    ok('什么变了：前后一样、只写亮起出现、超过两处', pb('门：关着 → 关着') === 'same' && ['卡片：没有 → 出现', '平均格：20,000 → 轻轻放大一下', '密码框：灰的 → 亮起'].every((x) => pb(x) === 'shows') && pb('甲：1 → 2；乙：1 → 2；丙：1 → 2') === 'many');
+    ok('什么变了：去了又回来的认；只是原样加了颜色的不认；有一处实在的变化，另一处可以只是变色', pb('平均：20,000 → 8,000 → 20,000') === null && pb('平均格：20,000 → 20,000 轻刷绿') === 'shows' && ['空位：三个 → 被圈出，标题变红', '完成标准：三个虚线空位 → 三个空位亮橙', '镜头：全页 → 待办框特写', '待办格：虚线空框 → 橙色点亮', '吃饭行右侧：无 → 绿色标签“合理”', '存钱格：2,000 → 2,000（带勾）', '报告：没章 → 盖上绿章'].every((x) => pb(x) === 'shows') && ['门：灰的 → 打开，变绿', '报销单：待提交 → 退回来，盖上红章', '标签：在卡里 → 掉在台面上'].every((x) => pb(x) === null) && pb('中位数格：空着 → 8,000；九行：普通 → 刷绿') === null);
+    const think = makeProject('think');
+    const thinkFile = path.join(think, '设计说明.md');
+    const SILENT = '- D1 看到：一只手把一块骨牌立在桌上；会以为：要开始摆了\n- D2 看到：手接着往后放，排到第三十块；会以为：越排越长';
+    const setThink = (acts, rows, { state = '待确认', silent = SILENT, cols = '| 台词 | 谁做了什么 | 什么变了 |' } = {}) => fs.writeFileSync(thinkFile, `# 设计说明\n\n分镜状态：${state}\n\n${acts ? `| 段落 | 台词 | 主角物件 | 开头的状态 | 结尾的状态 | 最关键的一下 | 怎么接到下一段 |\n|---|---|---|---|---|---|---|\n${acts}\n\n` : ''}${cols}\n${cols.replace(/[^|]+/g, '---')}\n${rows}\n\n## 关掉声音看一遍\n\n${silent}\n\n## 声音\n`);
+    const warn = () => designWarnings(think);
+    const act1 = '| 1 | D1–D2 | 一排骨牌 | 只有一块 | 三十块 | D2：排到三十块 | 镜头移到旁边 |';
+    const good = '| D1 一 | 你：放下第一块 | 一排骨牌：桌上空着 → 立着一块 |\n| D2 二 | 你：接着往后放 | 一排骨牌：立着一块 → 排到三十块 |';
+    setThink(act1, good);
+    ok('每段的戏、每句的变化都想清了：不提醒', warn().length === 0, warn().join('\n'));
+    const parsed = parseDesign(fs.readFileSync(thinkFile, 'utf8'));
+    ok('段落表、关掉声音看一遍各读各的，不混进每句的分镜', parsed.rows.length === 2 && parsed.acts.length === 1 && parsed.silent === SILENT);
+    fs.appendFileSync(thinkFile, '\n## 台词修改建议\n\n| 台词 | 问题 | 建议 |\n|---|---|---|\n| D1 一 | 太短 | 加长 |\n');
+    ok('台词修改建议、声音里第一格也叫“台词”的表不当成分镜', warn().length === 0 && parseDesign(fs.readFileSync(thinkFile, 'utf8')).rows.length === 2, warn().join('\n'));
+    setThink('', good);
+    ok('没有段落表：提醒先想每一段', warn().length === 1 && /没有段落表/.test(warn()[0]), warn().join('\n'));
+    setThink('| 1 | D1 | 骨牌 | 立着 | 立着 | D1 | — |\n| 2 | D3 | — | 空 |  | — | — |', good);
+    ok('段落没变化、没填、漏了句子：逐条指出来', (() => { const w = warn().join('\n'); return /段落“1”开头和结尾是同一个状态/.test(w) && /段落“2”没写主角物件、结尾的状态、最关键的一下/.test(w) && /D2 不在段落表的任何一段里/.test(w); })(), warn().join('\n'));
+    setThink('| 1 | D01 到 D02 | 骨牌 | 一块 | 三十块 | D2 | — |', good.replace('立着一块 → 排到三十块', '倒了一地 → 排到三十块'));
+    ok('同一件东西前后接不上：说清在哪句停在什么样', warn().length === 1 && /D2：“一排骨牌”在 D1 停在“立着一块”，这里却从“倒了一地”开始/.test(warn()[0]), warn().join('\n'));
+    setThink(act1, '| D1 一 | 镜头推近 | 骨牌：灰的 → 亮起 |\n| D2 二 |  | 第一块落下 |');
+    ok('没写做事的人、只写亮起、没写成变化：分别指出是哪几句', (() => { const w = warn().join('\n'); return /D1、D2 的“谁做了什么”没写成“谁：做了什么”/.test(w) && /D1 的“什么变了”只写了出现、亮起/.test(w) && /D2 的“什么变了”没写成/.test(w); })(), warn().join('\n'));
+    setThink(act1, good.replace('你：放下第一块', '你：拿起骨牌，走到桌边，放下，扶正，后退，拍手，坐下，再起来，又放一块，点头，挥手，离开'));
+    ok('一句塞的动作按台词时长演不完：指出几秒、几个动作', warn().length === 1 && /^D1 约 [\d.]+ 秒，写了 12 个动作（按标点断开数），最多演 \d 个/.test(warn()[0]), warn().join('\n'));
+    setThink(act1, good.replace('你：接着往后放', '一排骨牌：往后排开').replace('你：放下第一块', '你：光标停在桌上，不动'));
+    ok('东西自己在动、停着不动：指出是哪句', (() => { const w = warn().join('\n'); return warn().length === 2 && /D2 是东西自己在动/.test(w) && /D1 写了停着不动/.test(w); })(), warn().join('\n'));
+    setThink(act1, good.replace('立着一块 → 排到三十块', '一块 → 排到三十块'));
+    ok('同一个样子说法略有出入：不算接不上', warn().length === 0, warn().join('\n'));
+    setThink(act1, good.replace('桌上空着 → 立着一块', '空 → 128 块').replace('立着一块 → 排到', '28 块 → 排到'));
+    ok('数字只对上一截：算接不上', warn().length === 1 && /接不上/.test(warn()[0]), warn().join('\n'));
+    setThink(act1, good, { silent: '' });
+    ok('没写关掉声音看一遍：提醒', warn().length === 1 && /D1、D2 没写进“关掉声音看一遍”/.test(warn()[0]), warn().join('\n'));
+    setThink(act1, '| D1 一 | 第一块落下 |', { cols: '| 台词 | 画面变化 |' });
+    ok('还是旧列名：只提醒缺哪两列，不逐句刷屏', warn().length === 1 && /缺“谁做了什么”、“什么变了”列/.test(warn()[0]), warn().join('\n'));
+    setThink('', '| D1 一 | 第一块落下 |', { state: '已确认（2026-01-01）', cols: '| 台词 | 画面变化 |' });
+    ok('分镜已确认的不再查写法（不翻旧账）', warn().length === 0, warn().join('\n'));
 
     // 5b. 分镜已确认、成片做好了：还留着几个方案时不让选；意见定在开始写的那一刻
     const conf = makeProject('conf');

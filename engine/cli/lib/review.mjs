@@ -109,33 +109,42 @@ function cells(line) {
 }
 
 /**
- * 读分镜表：标题下“分镜状态：……”那一行，和表头第一格是“台词”的那张表。
+ * 读分镜表：标题下“分镜状态：……”那一行，和表头第一格是“台词”的那张表（声音、素材、台词修改建议这几节里的表不是分镜，跳过）。
  * 每行按表头的列名取格子；台词格开头的 L01 这类编号是这句台词的 id。
  * 同一句写了几行（台词格里写“方案A”“方案B”）时，每行都留着，标上 option
+ * acts：段落表（表头第一格是“段落”）的各行，按列名取格子；silent：标题写着“关掉声音”的那一节的正文
  */
 export function parseDesign(text) {
   const lines = String(text || '').split(/\r?\n/);
   const stateLine = lines.find((l) => /^\s*分镜状态[：:]/.test(l));
   const state = stateLine ? stateLine.replace(/^\s*分镜状态[：:]\s*/, '').trim() : null;
   const rows = [];
+  const acts = [];
+  const sAt = lines.findIndex((l) => /^#+\s.*关掉声音/.test(l));
+  const sEnd = sAt < 0 ? -1 : lines.findIndex((l, i) => i > sAt && /^#+\s/.test(l));
+  const silent = sAt < 0 ? '' : lines.slice(sAt + 1, sEnd < 0 ? undefined : sEnd).join('\n').trim();
   let header = null;
+  let aside = false; // 正在读的这一节不是分镜
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
+    if (/^#+\s/.test(l)) aside = /声音|音效|素材|建议/.test(l);
+    if (aside) { header = null; continue; }
     if (!/^\s*\|/.test(l)) { header = null; continue; }
     const c = cells(l);
     if (!header) {
-      // 表头：第一格是“台词”，下一行是 |---|---|
-      if (c[0] === '台词' && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || '')) { header = c; i++; }
+      // 表头：第一格是“台词”（分镜表）或“段落”（段落表），下一行是 |---|---|
+      if ((c[0] === '台词' || c[0] === '段落') && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || '')) { header = c; i++; }
       continue;
     }
     const row = Object.fromEntries(header.map((h, k) => [h, c[k] ?? '']));
+    if (header[0] === '段落') { acts.push(row); continue; }
     // 台词编号：L01 这类（字母加数字），和 beats.json 里的 id 一样
     const m = /^([A-Za-z]+\d+)\b\s*(.*)$/.exec(row['台词'] || '');
     if (!m) continue;
     const opt = /方案\s*([A-Za-z0-9一二三四])/.exec(m[2]);
     rows.push({ beat: m[1], option: opt ? opt[1] : null, cols: row });
   }
-  return { state, rows, columns: header || null };
+  return { state, rows, acts, silent };
 }
 
 /** 一段文字里提到了库里哪些条目（按 id 整词找），给页面配样片 */
@@ -209,15 +218,154 @@ export function reviewMessage(dir, url) {
   return [`在浏览器里打开 ${url}`, ...lines, '都看完了，点右上角“交给 agent”，再回来跟我说一声。'].join('\n');
 }
 
+// 变化的结果只写了“出现”“亮起”“刷绿”“不变”这类，没说清变成了什么样
+const ONLY_SHOWS = /^(画面|内容|文字|卡片|镜头|标题|整块|整行|外框|边框)?(还是|被|都|全部)?(慢慢|逐渐|依次|逐个|直接|同时|继续|轻轻|轻)?(出现|浮现|显示|淡入|弹出|展示|呈现|保持|停留|静止|不动|不变|没变化|无变化|推近|放大|变大|圈出|圈红|压暗|变暗|变淡|[亮刷变标]?[红绿橙黄蓝灰]色?|亮|被点名|([红绿橙黄蓝灰]色)?(亮起|高亮|点亮)|变亮|变色|闪|闪烁|晃动|抖动|跳动|慢慢跳|呼吸|无)(出来|不动|不变|原样|内容|文字|一下|了|底)?$/;
+const bare = (x) => String(x || '').replace(/[\s“”"'「」。，,、（）()]/g, '');
+
+// 句尾的亮、变色、放大这类
+const SHOWS_TAIL = /(轻轻|轻)?(圈出|圈红|压暗|变暗|变淡|推近|放大|变大|[亮刷变标][红绿橙黄蓝灰]色?|([红绿橙黄蓝灰]色)?(亮起|高亮|点亮)|变亮|变色|闪烁|晃动|抖动|慢慢跳)(一下|了)?$/;
+
+// 只是贴了标签、打了勾、盖了章
+const TAGGED = /^(旁边|右侧|上面|下面|顶上)?(带|贴|贴上|盖|盖上|打|打上|标|标上|出现|多了|落下)?(一个|一枚)?([红绿橙黄蓝灰]色?)?(的)?(对?勾|√|✓|标签|角标|印章|章|贴纸)([：:]?.{0,8})?$/;
+
+// 后来的样子按顿号逗号拆开，去掉原来就有的几截，剩下的每一截都只是亮、变色、放大、贴标签，就等于没变；镜头怎么动也不算
+function onlyShows({ what, from, to }) {
+  if (/^(镜头|画面)/.test(bare(what))) return true;
+  const split = (x) => x.replace(/(\d),(?=\d)/g, '$1').split(/[，,、（）()]|并(?=[刷变标圈])/).map(bare).filter(Boolean);
+  const before = split(from);
+  const had = new Set(bare(what + from)); // 原来就有的字
+  const tail = (x) => SHOWS_TAIL.test(x) && [...x.replace(SHOWS_TAIL, '')].every((ch) => had.has(ch));
+  return split(to).filter((x) => !before.includes(x)).every((x) => ONLY_SHOWS.test(x) || TAGGED.test(x) || tail(x));
+}
+
+// 两种说法是不是同一个样子：一样，或一个包着另一个（“露在台面上”和“台面上”）；数字被截断的不算（128,000 里的 8,000）
+function sameState(a, b) {
+  const [x, y] = [bare(a), bare(b)].sort((p, q) => p.length - q.length);
+  const at = y.indexOf(x);
+  if (x === y) return true;
+  return x.length > 1 && at >= 0 && !(/^\d/.test(x) && /\d$/.test(y.slice(0, at))) && !(/\d$/.test(x) && /^\d/.test(y.slice(at + x.length)));
+}
+
 /**
- * 起审片页时给 agent 的提醒：分镜表里会让用户看糊涂的地方
+ * “什么变了”一格：“哪样东西：原来的样子 → 后来的样子”，两处用分号隔开；去了又回来的写“甲 → 乙 → 甲”。
+ * 返回 { changes: [{ what, from, to }], problem }；problem：'shape' 没写成这样，'same' 前后一样，'shows' 只写了出现、亮起，'many' 超过两处，null 没毛病
+ */
+export function readChanges(text) {
+  const changes = [];
+  let problem = null;
+  for (const part of String(text || '').split(/[；;]/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^(.+?)[：:](.+)$/.exec(part);
+    const ends = m ? m[2].split(/→|->|⟶|➜/).map((x) => x.trim()) : [];
+    // 三段只认去了又回来（甲 → 乙 → 甲），别的三段以上是把步骤串成了一串
+    const back = ends.length === 3 && bare(ends[0]) === bare(ends[2]) && bare(ends[0]) !== bare(ends[1]);
+    if ((ends.length !== 2 && !back) || ends.some((x) => !x)) { problem ??= 'shape'; continue; }
+    const c = { what: m[1].trim(), from: ends[0], to: ends.at(-1) };
+    changes.push(c);
+    if (!back && bare(c.from) === bare(c.to)) problem ??= 'same';
+    c.weak = !back && onlyShows(c);
+  }
+  if (!changes.length) problem ??= 'shape';
+  // 一句里有一处实在的变化就行，亮一下可以跟在它后面
+  else if (changes.every((c) => c.weak)) problem ??= 'shows';
+  if (changes.length > 2) problem ??= 'many';
+  return { changes, problem };
+}
+
+// 一句能演几个动作：每个动作至少 1.2 秒。没写 dur 时按每秒 4.2 字估，和引擎一致
+const stepsFit = (sec) => Math.max(2, Math.floor(sec / 1.2));
+const steps = (text) => String(text || '').replace(/(\d),(?=\d)/g, '$1').split(/[，,；;。→]|->/).map((x) => x.trim()).filter(Boolean).length;
+
+/** 每句台词的时长（秒）：读 beats.json，读不出就返回空表 */
+function beatSeconds(dir) {
+  try {
+    const b = JSON.parse(fs.readFileSync(path.join(dir, 'beats.json'), 'utf8'));
+    return Object.fromEntries((b.beats || []).map((x) => [x.id, x.dur ?? String(x.text || '').length / (b.cps || 4.2)]));
+  } catch { return {}; }
+}
+
+/** 段落表“台词”格里写到的编号：L01、L03，或 L01–L03 这样的一段 */
+function actBeats(text) {
+  const out = new Set();
+  const s = String(text || '');
+  for (const m of s.matchAll(/([A-Za-z]+)(\d+)(?:\s*(?:[–—~～-]|到|至)\s*(?:[A-Za-z]+)?(\d+))?/g)) {
+    const to = m[3] ? Math.min(Number(m[3]), Number(m[2]) + 500) : Number(m[2]);
+    for (let n = Number(m[2]); n <= to; n++) out.add(m[1].toUpperCase() + n);
+  }
+  return out;
+}
+
+/** 还没确认的分镜：每段的戏、每句谁做了什么、什么变了，写清没有。只查写法，查不出想得好不好 */
+function thinkingWarnings(d, secs = {}) {
+  if (!d.rows.length) return [];
+  const out = [];
+  const name = (r) => r.beat + (r.option ? ` 方案${r.option}` : '');
+  const list = (rows) => [...new Set(rows.map(name))].join('、');
+
+  if (!d.acts.length) out.push('分镜里没有段落表（表头第一格是“段落”）：先想清每一段的主角物件是什么、开头和结尾各是什么状态、最关键的一下在哪句，再回头看每句');
+  else {
+    for (const a of d.acts) {
+      const miss = ['主角物件', '开头的状态', '结尾的状态', '最关键的一下'].filter((k) => !a[k] || /^[-—无]+$/.test(a[k]));
+      if (miss.length) out.push(`段落“${a['段落']}”没写${miss.join('、')}：想清楚再填`);
+      if (a['开头的状态'] && a['开头的状态'] === a['结尾的状态']) out.push(`段落“${a['段落']}”开头和结尾是同一个状态，这一段什么都没发生：换一个主角物件，或重新分段`);
+    }
+    const covered = new Set(d.acts.flatMap((a) => [...actBeats(a['台词'])]));
+    const lost = d.rows.filter((r) => { const [, p, n] = /^([A-Za-z]+)(\d+)$/.exec(r.beat); return !covered.has(p.toUpperCase() + Number(n)); });
+    if (lost.length) out.push(`${list(lost)} 不在段落表的任何一段里：写进它所在的那一段`);
+  }
+
+  const noCol = ['谁做了什么', '什么变了'].filter((k) => !d.rows.some((r) => k in r.cols));
+  if (noCol.length) return [...out, `分镜表缺${noCol.map((k) => `“${k}”`).join('、')}列：每句写清谁做了什么、哪样东西从什么样变成什么样`];
+
+  // 谁做了什么：“谁：做了什么”。没写谁、写成镜头在动、东西自己在动、停着没做事、动作多得演不完
+  const act = (r) => { const m = /^([^：:]{1,12})[：:](.+)$/s.exec(r.cols['谁做了什么'] || ''); return m ? { who: bare(m[1]), did: m[2].trim() } : { who: '', did: r.cols['谁做了什么'] || '' }; };
+  const nobody = d.rows.filter((r) => !act(r).who || /^(镜头|画面|无|—|-)/.test(act(r).who));
+  if (nobody.length) out.push(`${list(nobody)} 的“谁做了什么”没写成“谁：做了什么”：“谁”写现实里真会做这件事的那个（你、AI、同事、系统……），镜头怎么动写在“焦点和镜头”`);
+  const selfMove = d.rows.filter((r) => !nobody.includes(r) && readChanges(r.cols['什么变了']).changes.some((c) => bare(c.what) === act(r).who));
+  if (selfMove.length) out.push(`${list(selfMove)} 是东西自己在动（做事的和变的是同一样）：写出是谁让它变的`);
+  const still = d.rows.filter((r) => /不动|不加动作|不做动作|只停/.test(act(r).did.replace(/[（(].*?[）)]/g, '')) && steps(act(r).did) <= 2);
+  if (still.length) out.push(`${list(still)} 写了停着不动，这句没有推进：让人做一件事，把这句的意思演出来`);
+  for (const r of d.rows) {
+    const sec = secs[r.beat];
+    const n = steps(act(r).did);
+    if (sec && n > stepsFit(sec)) out.push(`${name(r)} 约 ${sec.toFixed(1)} 秒，写了 ${n} 个动作（按标点断开数），最多演 ${stepsFit(sec)} 个：留最主要的，其余挪到前后句或去掉`);
+  }
+
+  // 什么变了：写法，和同一件东西前后接不接得上
+  const bad = { shape: [], same: [], shows: [], many: [] };
+  const last = new Map();
+  for (const r of d.rows) {
+    const { changes, problem } = readChanges(r.cols['什么变了']);
+    if (problem) bad[problem].push(r);
+    for (const c of changes) {
+      const key = bare(c.what);
+      const prev = last.get(key);
+      if (prev && prev.beat !== r.beat && !sameState(prev.to, c.from)) out.push(`${name(r)}：“${c.what}”在 ${prev.beat} 停在“${prev.to}”，这里却从“${c.from}”开始。前后接不上：是漏了一步、重复演了，还是同一个样子写成了两种说法`);
+      // 有几个方案的句子，后面接哪个还没定，不拿来比
+      if (r.option) last.delete(key); else last.set(key, { beat: r.beat, to: c.to });
+    }
+  }
+  if (bad.shape.length) out.push(`${list(bad.shape)} 的“什么变了”没写成“哪样东西：原来的样子 → 后来的样子”（两处用分号隔开，去了又回来的写“甲 → 乙 → 甲”）：想清这句让场上的什么东西变了，再写`);
+  if (bad.same.length) out.push(`${list(bad.same)} 的“什么变了”前后是同一个样子，这句什么都没发生：重新想这句`);
+  if (bad.shows.length) out.push(`${list(bad.shows)} 的“什么变了”只写了出现、亮起、变色、贴标签、打勾或不变，这句等于没有推进，对照“怎么想”里的表重新想这句`);
+  if (bad.many.length) out.push(`${list(bad.many)} 一句里变了两处以上，观众看不过来：留最主要的两处`);
+
+  // 关掉声音看一遍：每句一行“L03 看到：……；会以为：……”
+  const seen = new Set([...d.silent.matchAll(/^[\s\-*|]*([A-Za-z]+\d+).*看到.+会以为[：:|\s]*\S/gm)].map((m) => m[1].toUpperCase()));
+  const unseen = d.rows.filter((r) => !seen.has(r.beat.toUpperCase()));
+  if (unseen.length) out.push(`${[...new Set(unseen.map((r) => r.beat))].join('、')} 没写进“关掉声音看一遍”：每句一行“${unseen[0].beat} 看到：……；会以为：……”，和“观众要得到什么”对不上的，回去改这句`);
+  return out;
+}
+
+/**
+ * 起审片页时给 agent 的提醒：
+ *   分镜还没确认：没想完的地方（段落表、每句谁做了什么和什么变了、关掉声音看一遍）
  *   分镜已确认，某句还写着几个方案：用户分不清做的是哪个，页面上也不再让选
  */
 export function designWarnings(dir) {
   const designFile = path.join(dir, '设计说明.md');
   if (!exists(designFile)) return [];
   const d = parseDesign(fs.readFileSync(designFile, 'utf8'));
-  if (!d.state || !/已确认/.test(d.state)) return [];
+  if (!d.state || !/已确认/.test(d.state)) return thinkingWarnings(d, beatSeconds(dir));
   const multi = [...new Set(d.rows.filter((r) => r.option).map((r) => r.beat))].filter((b) => d.rows.filter((r) => r.beat === b && r.option).length > 1);
   if (!multi.length) return [];
 

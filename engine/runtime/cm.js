@@ -169,7 +169,7 @@
     opening_empty: { tier: 'may', scope: 'time', what: '开头 1.5 秒画面空', eg: '先空着，从一片空白里浮现' },
     composition_offset: { tier: 'may', scope: 'time', what: '内容挤在上部或沉在下部', eg: '有意留大片空白' },
     sfx_dense: { tier: 'may', scope: 'time', what: '1 秒内音效太多', eg: '消息轰炸，提示音一个接一个' },
-    static_span: { tier: 'may', scope: 'time', via: 'hold', what: '画面长时间不动', eg: '有意停一下，给观众消化' },
+    static_span: { tier: 'may', scope: 'time', via: 'hold', what: '画面长时间不动', eg: '结果刚出来，停一下让观众看清（理由写停在哪个结果上）' },
     text_too_brief: { tier: 'may', scope: 'element', what: '字停留太短，读不完', eg: '消息一闪而过，表达“来不及看”' },
     text_distorted: { tier: 'may', scope: 'element', what: '字被压扁或拉长', eg: '字被挤扁，本身就是比喻' },
     text_on_edge: { tier: 'may', scope: 'element', what: '字骑在边线上', eg: '字压在边界线上，表达“越界”' },
