@@ -126,7 +126,7 @@
 
 ## 测试
 
-- `node tests/run.mjs` 跑全部；`node tests/run.mjs <名字>` 只跑名字里带这个词的
+- `node tests/run.mjs` 跑全部；`node tests/run.mjs <名字>` 只跑名字里带这个词的；默认同时跑 4 套，电脑吃不消时加 `--jobs 1`
 - 新测试文件照现有的写：逐项打印“通过 / 失败”，最后按失败数设退出码
 - `library.test` 会把每个标本的示范和每个组合示例都机检一遍：错误为零，提醒都放行了且写了理由
 - 测试用的小工程在 `tests/fixtures/`；需要示范工程时用 `tests/lib.mjs` 的 `specimenDemo(id)`，不在仓库里复制一份

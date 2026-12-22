@@ -241,7 +241,7 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     const url = `${srv.url}/review.html?p=${id}`;
-    await page.goto(url, { waitUntil: 'networkidle0' });
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelectorAll('.rv-seg').length > 0, { timeout: 30000 });
     const beatsJson = JSON.parse(fs.readFileSync(path.join(proj, 'beats.json'), 'utf8'));
     const nBeats = (Array.isArray(beatsJson) ? beatsJson : beatsJson.beats).length;
@@ -281,7 +281,7 @@ try {
 
     // 成片过时：改了 scene.js 后打开，先看实时画面，提醒哪个文件改过
     fs.utimesSync(path.join(proj, 'scene.js'), future, future);
-    await page.goto(url, { waitUntil: 'networkidle0' });
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelectorAll('.rv-seg').length > 0, { timeout: 30000 });
     ok('成片过时：先看实时画面，用大白话说 agent 又改过画面（文件名放在悬停说明里），可切回改之前的成片', await page.evaluate(() => document.getElementById('frame').dataset.mode === 'live' && /agent 又改过画面/.test(document.getElementById('banner').textContent) && /scene\.js/.test(document.querySelector('#banner [title]').title) && !!document.getElementById('swap')));
     ok('实时画面：声音按钮灰掉', await page.evaluate(() => document.querySelector('[data-a="mute"]').disabled));
@@ -387,7 +387,7 @@ try {
     ok('审片意见里记着用户选的方案：提醒里直接说留哪个', /用户在审片页选了方案 B.*只留方案 B 那一行/.test(designWarnings(conf)[0]), designWarnings(conf).join());
     fs.unlinkSync(path.join(conf, FEEDBACK_FILE));
     const cr = await (await post(`${srv.url}/api/projects`, { dir: conf })).json();
-    await page.goto(srv.url + cr.review, { waitUntil: 'networkidle0' });
+    await page.goto(srv.url + cr.review, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelectorAll('.rv-seg').length > 0, { timeout: 30000 });
     await page.evaluate(() => document.querySelectorAll('.rv-seg')[2].click());
     await sleep(400);
@@ -411,7 +411,7 @@ try {
     await page.click('#doneok');
     const later2 = new Date(Date.now() + 180000);
     fs.utimesSync(path.join(conf, 'style.css'), later2, later2);
-    await page.goto(srv.url + cr.review, { waitUntil: 'networkidle0' });
+    await page.goto(srv.url + cr.review, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelectorAll('#recheck .rv-rc').length === 2, { timeout: 30000 });
     await page.click('#recheck [data-rc="f1"][data-mark="ok"]');
     await page.click('#recheck [data-rc="f2"][data-mark="no"]');
@@ -429,7 +429,7 @@ try {
     // 6. 工程页面打不开：说清楚
     const broken = makeProject('broken', { scene: 'CM.scene(;' });
     const br = await (await post(`${srv.url}/api/projects`, { dir: broken })).json();
-    await page.goto(srv.url + br.review, { waitUntil: 'networkidle0' });
+    await page.goto(srv.url + br.review, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => /工程页面打不开/.test(document.getElementById('banner').textContent), { timeout: 30000 });
     ok('scene.js 出错：提示工程页面打不开、告诉 agent 先修，成片照样能看', await page.evaluate(() => /告诉 agent 先修好/.test(document.getElementById('banner').textContent) && /成片照样能看/.test(document.getElementById('banner').textContent)));
 
@@ -442,11 +442,11 @@ try {
     // 6c. 同一个工程开两个标签页：一页记下，另一页跟着有
     const pageB = await browser.newPage();
     await pageB.setViewport({ width: 1600, height: 960 });
-    await pageB.goto(srv.url + cr.review, { waitUntil: 'networkidle0' });
+    await pageB.goto(srv.url + cr.review, { waitUntil: 'domcontentloaded' });
     await pageB.waitForFunction(() => document.querySelectorAll('.rv-seg').length > 0, { timeout: 30000 });
     // 切回第一页（看不见的标签页里工程页面不走帧，等不到就绪）
     await page.bringToFront();
-    await page.goto(srv.url + cr.review, { waitUntil: 'networkidle0' });
+    await page.goto(srv.url + cr.review, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelectorAll('.rv-seg').length > 0, { timeout: 30000 });
     await page.type('#note', '另一页记的');
     await page.click('#add');

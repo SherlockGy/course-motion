@@ -357,7 +357,7 @@ function thinkingWarnings(d, secs = {}) {
     for (const c of changes) {
       const key = bare(c.what);
       const prev = last.get(key);
-      if (prev && prev.beat !== r.beat && !sameState(prev.to, c.from)) out.push(`${name(r)}：“${c.what}”在 ${prev.beat} 停在“${prev.to}”，这里却从“${c.from}”开始。前后接不上：是漏了一步、重复演了，还是同一个样子写成了两种说法`);
+      if (prev && prev.beat !== r.beat && !sameState(prev.to, c.from)) out.push(`${name(r)}：“${c.what}”在 ${prev.beat} 停在“${prev.to}”，这里却从“${c.from}”开始。前后接不上：漏了一步或重复演了，就改这句；其实是同一个样子，就照抄“${prev.to}”`);
       // 有几个方案的句子，后面接哪个还没定，不拿来比
       if (r.option) last.delete(key); else last.set(key, { beat: r.beat, to: c.to });
     }

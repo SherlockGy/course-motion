@@ -1010,12 +1010,13 @@ export async function checkProject(baseUrl, { step = 0.25, only = null } = {}) {
 
     // 4. 停留时长：每段可读文字在屏上的时间要够读完（每秒 5 字 + 0.5 秒反应）
     //    按元素算：同一元素的文字只是数字在变（滚动数字）或在逐字增加（打字），合并成一段，按最终文字算
-    const globalLife = new Map();
+    const globalLife = new Map(); // 按去掉空白的文字记：副本和原件只差一个空格也算同一句
+    const plain = (t) => t.replace(/\s+/g, '');
     for (const s of samples) for (const x of s.texts) {
       if (x.ui || x.clipped || x.op < READABLE) continue;
-      const v = globalLife.get(x.text) || { first: s.t, last: s.t };
+      const v = globalLife.get(plain(x.text)) || { first: s.t, last: s.t };
       v.last = s.t;
-      globalLife.set(x.text, v);
+      globalLife.set(plain(x.text), v);
     }
     for (const recs of tr.values()) {
       const units = [];
@@ -1037,7 +1038,7 @@ export async function checkProject(baseUrl, { step = 0.25, only = null } = {}) {
         if (part.from > 0 && first <= part.from + 1e-6) continue;
 
         // 同样的文字在别的元素上已经停留够久（例如原件和飞行中的副本），不算太短
-        const g = globalLife.get(final.text);
+        const g = globalLife.get(plain(final.text));
         if (g && g.last - g.first + step >= need) continue;
 
         // 其间被别的元素挡住的时间也写出来，方便定位真正原因
@@ -1059,7 +1060,7 @@ export async function checkProject(baseUrl, { step = 0.25, only = null } = {}) {
         const x = run.recs[0].x;
         const who = x.read ? '必读文字' : '文字';
         const part = x.overN >= 3 ? '整段' : `中线上 3 个检测点有 ${x.overN} 个`;
-        add('text_covered', run.from, `${who}「${x.text}」在 ${range(run)}被 ${x.overBy} 压住（${part}被盖住）。挪开压住它的元素；确实是有意压盖（例如印章盖在作废内容上），用 S.declare(元素, 'over', '理由') 声明`);
+        add('text_covered', run.from, `${who}「${x.text}」在 ${range(run)}被 ${x.overBy} 压住（${part}被盖住）。挪开压住它的元素；确实是有意压盖（例如印章盖在作废内容上），用 S.declare(压在上面的那个元素, 'over', '理由') 声明`);
       }
 
       // 5a2. 字压字：界面字平时不查压盖（被卡片、弹层盖住是正常的），但两层字叠在一起谁都读不了，界面字也查

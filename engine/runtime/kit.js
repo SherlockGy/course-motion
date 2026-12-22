@@ -59,10 +59,10 @@
     return el._p;
   };
 
-  // 到 at 这一刻，作者自己写的 tl.to / fromTo 把元素移到了哪、缩放到多少：从时间线上读，记进 _p。
-  // 每个方向只认 at 之前最后结束的那一段；值写成 '+=50'、'105%'、函数的，或 from、关键帧、来回重复的，读不出终点，保持 kit 记的
-  function settle(el, S, tl, at) {
-    const st = posOf(el, S);
+  // 从时间线上读：到 at 这一刻，元素被移到了哪、缩放到多少，返回 { x, y, s }，每项 { end, v }，读不出的不给。
+  // 每个方向只认最后结束的那一段；值写成 '+=50'、'105%'、函数的，或 from、关键帧、来回重复的，读不出终点。
+  // arriving：正在路上的也算，按它要到的地方（指着一样东西时用）；不给就只认已经停下的（自己起飞时用）
+  function lastMoves(el, tl, at, arriving = false) {
     const last = {};
     for (const tw of tl.getTweensOf(el)) {
       const v = tw.vars;
@@ -70,13 +70,20 @@
       let begin = tw.startTime();
       for (let p = tw.parent; p && p !== tl; p = p.parent) begin += p.startTime();
       const end = begin + tw.duration();
-      if (end > at + 1e-3) continue;
+      if ((arriving ? begin : end) > at + 1e-3) continue;
       const tail = Array.isArray(v.motionPath?.path) ? v.motionPath.path[v.motionPath.path.length - 1] : null;
       const to = { x: tail ? tail.x : v.x, y: tail ? tail.y : v.y, s: v.scale };
       for (const k of ['x', 'y', 's']) {
         if (typeof to[k] === 'number' && (!last[k] || end >= last[k].end)) last[k] = { end, v: to[k] };
       }
     }
+    return last;
+  }
+
+  // 作者自己写的 tl.to / fromTo 把元素移到了哪：读出来记进 _p，读不出的保持 kit 记的
+  function settle(el, S, tl, at) {
+    const st = posOf(el, S);
+    const last = lastMoves(el, tl, at);
     if (last.x) st.dx = last.x.v;
     if (last.y) st.dy = last.y.v;
     if (last.s) st.s = last.s.v;
@@ -94,25 +101,27 @@
   // 动作指着一段字之后，这段字还要读得清的时长（秒）：给观众读的时间
   const READ_HOLD = 1.0;
 
-  // 元素被 kit 移动过之后停在哪：构建时页面上量到的是它还没动的位置，要加上 kit 记下的位移。
-  // 元素自己、它外面的容器被 S.fly 这类动作移过都算；作者另外用 GSAP 移动的 kit 不知道，由机检报 link_detached
-  function rectNow(el, S) {
+  // 到 at 这一刻元素在哪：构建时页面上量到的是它还没动的位置，要加上到这时为止的位移。
+  // 元素自己、它外面的容器都算；S.fly 这类动作移的、作者用 tl.to 移的都从时间线上读，所以先写移动，再写指着它的动作。
+  // 读不出的（写成 '+=50' 这类）用 kit 记下的位移；都没有就按还没动算，由机检报 link_detached
+  function rectNow(el, S, tl, at) {
     const r = CM.rectOf(el, S.camera);
     let dx = 0;
     let dy = 0;
     for (let e = el; e && e !== S.camera; e = e.parentElement) {
-      if (!e._p) continue;
-      dx += e._p.dx - (parseFloat(gsap.getProperty(e, 'x')) || 0);
-      dy += e._p.dy - (parseFloat(gsap.getProperty(e, 'y')) || 0);
+      const last = lastMoves(e, tl, at, true);
+      const [x, y] = [last.x ? last.x.v : e._p?.dx, last.y ? last.y.v : e._p?.dy];
+      if (x != null) dx += x - (parseFloat(gsap.getProperty(e, 'x')) || 0);
+      if (y != null) dy += y - (parseFloat(gsap.getProperty(e, 'y')) || 0);
     }
     return { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h, cx: r.cx + dx, cy: r.cy + dy };
   }
 
   // 目标可以是元素（取中心或指定锚点）或 {x, y}
-  function pointOf(S, target, anchor = [0.5, 0.5]) {
+  function pointOf(S, tl, at, target, anchor = [0.5, 0.5]) {
     if (target && typeof target === 'object' && !(target instanceof Element) && 'x' in target) return target;
     const el = typeof target === 'string' ? S.$(target) : target;
-    const r = rectNow(el, S);
+    const r = rectNow(el, S, tl, at);
     return { x: r.x + r.w * anchor[0], y: r.y + r.h * anchor[1] };
   }
 
@@ -149,11 +158,11 @@
   CM.extend((S, tl, sc) => {
     const core = { focus: S.focus, wide: S.wide };
     let shot = null; // 正在拍的特写 { hidden, rec }
-    // 镜头离开特写：收走的邻居放回来；still 里的下一个特写还要收，接着藏
+    // 镜头离开特写：收走的邻居趁镜头动得最快时放回来（放慢了会看到半透明的人）；still 里的下一个特写还要收，接着藏
     const leave = (at, dur, still = []) => {
       if (!shot) return;
       const back = shot.hidden.filter((e) => !still.includes(e));
-      if (back.length) tl.to(back, { filter: 'opacity(1)', duration: Math.max(0.01, dur * 0.7), ease: 'power1.inOut' }, at + dur * 0.3);
+      if (back.length) tl.to(back, { filter: 'opacity(1)', duration: Math.max(0.01, dur * 0.25), ease: 'power1.inOut' }, at + dur * 0.35);
       shot.rec.to = sc.start + at + dur;
       shot = null;
     };
@@ -178,13 +187,13 @@
         // 字幕带以上能用的一块：上边 54，下边 930
         const [top, bottom] = [54, 930];
         const mid = (top + bottom) / 2;
-        const r = rectNow(box, S);
+        const r = rectNow(box, S, tl, at);
         const f = Math.max(0.3, Math.min(0.9, fill));
         const scale = Math.max(1, Math.min(max, (f * CM.W) / r.w, (Math.min(0.92, f + 0.25) * (bottom - top)) / r.h));
         core.focus({ x: r.cx, y: r.cy }, { scale, at, dur, ease, dy: mid - CM.H / 2, sfx });
 
         const onFrame = (e) => {
-          const q = rectNow(e, S);
+          const q = rectNow(e, S, tl, at);
           if (q.w < 2 || q.h < 2) return false;
           const L = CM.W / 2 + (q.x - r.cx) * scale;
           const T = mid + (q.y - r.cy) * scale;
@@ -215,7 +224,7 @@
   CM.extend((S, tl) => ({
     /** 光标移动到目标。光标尖端对准目标点 */
     cursorTo(cur, target, { at = 0, dur = 0.7, ease = 'power3.inOut', anchor } = {}) {
-      const p = pointOf(S, target, anchor);
+      const p = pointOf(S, tl, at, target, anchor);
       const st = posOf(cur, S);
       const nx = p.x - st.x;
       const ny = p.y - st.y;
@@ -247,7 +256,7 @@
      * 物件之前自己用 tl.to 改过 x / y 的，从它停下的地方起飞；所以先写前面的移动，再写 S.fly
      */
     fly(el, target, { at = 0, dur = 1.0, arc = -160, ease = 'power2.inOut', anchor = [0.5, 0.5], land = true, sfx = 'whoosh', landSfx = null, scale = null } = {}) {
-      const p = pointOf(S, target, anchor);
+      const p = pointOf(S, tl, at, target, anchor);
       const st = settle(el, S, tl, at);
       const w = el.offsetWidth ?? el.getBoundingClientRect().width;
       const h = el.offsetHeight ?? el.getBoundingClientRect().height;
@@ -303,7 +312,7 @@
 
     /** 在某点放一个扩散波纹（强调落点、越界点） */
     pulse(point, { at = 0, color = 'var(--accent)', size = 120, width = 4, times = 1 } = {}) {
-      const p = pointOf(S, point);
+      const p = pointOf(S, tl, at, point);
       for (let i = 0; i < times; i++) {
         const r = document.createElement('div');
         Object.assign(r.style, {
@@ -331,8 +340,10 @@
       return at + dur;
     },
 
-    /** 现场标注入场（Props.note 生成的元素）：图标弹入，文字整行从遮罩里升起 */
+    /** 现场标注入场（Props.note 生成的元素）：图标弹入，文字整行从遮罩里升起。入场前本来就看不见，不用自己先藏 */
     noteIn(note, { at = 0, sfx = null } = {}) {
+      // 整条被作者设成透明、又没写让它显出来的动作：到时间显出来，否则里面的图标和文字动了也看不见
+      if (parseFloat(getComputedStyle(note).opacity) < 0.01 && !tl.getTweensOf(note).length) tl.set(note, { opacity: 1 }, at);
       const ic = note.querySelector('.p-icon');
       const tx = note.querySelector('.cm-mask-in');
       if (ic) S.enter(ic, { opacity: 0, scale: 0.4, rotation: -20 }, { opacity: 1, scale: 1, rotation: 0, duration: 0.5, ease: 'back.out(2.2)' }, at);
@@ -749,7 +760,7 @@
       const el = typeof target === 'string' ? S.$(target) : target;
       if (!el) throw new Error('[cm] S.circle 找不到目标：' + target);
       S.read(el, { at, until: at + dur + READ_HOLD, by: 'S.circle' });
-      const r = rectNow(el, S);
+      const r = rectNow(el, S, tl, at);
       const rx = Math.max(r.w / 2 + pad, 16);
       const ry = Math.max(r.h / 2 + pad * 0.7, 14);
       // 从左上起笔，顺时针多绕 25°；半径从 1.0 渐变到 1.07，收笔压在起笔外侧，不和起笔重合成一个尖角
@@ -790,7 +801,7 @@
       if (!el) throw new Error('[cm] S.tip 找不到目标：' + target);
       S.read(el, { at, until: at + 0.3 + READ_HOLD, by: 'S.tip 指着的目标' });
       if (!['below', 'above', 'auto'].includes(place)) throw new Error(`[cm] S.tip 的 place 只能是 below / above / auto，收到：${place}`);
-      const r = CM.rectOf(el, S.camera);
+      const r = rectNow(el, S, tl, at);
       const b = document.createElement('div');
       b.className = `cm-tip is-${tone}`;
       if (ui) b.setAttribute('data-cm-ui', '');
@@ -889,8 +900,8 @@
       const dst = typeof to === 'string' ? S.$(to) : to;
       if (!src) throw new Error('[cm] S.carry 找不到来源：' + from);
       if (!dst) throw new Error('[cm] S.carry 找不到目标：' + to);
-      const fr = CM.rectOf(src, S.camera);
-      const tr = CM.rectOf(dst, S.camera);
+      const fr = rectNow(src, S, tl, at);
+      const tr = rectNow(dst, S, tl, at + dur);
       const dfs = parseFloat(getComputedStyle(dst).fontSize) || 22;
       const sfs = parseFloat(getComputedStyle(src).fontSize) || dfs;
       // 来源是一段文字（高度不超过两行字）时，卡片从文字原来的大小起飞
@@ -925,7 +936,7 @@
     scan(target, { at = 0, dur = 0.9, band = 64, tone = 'accent' } = {}) {
       const el = typeof target === 'string' ? S.$(target) : target;
       if (!el) throw new Error('[cm] S.scan 找不到目标：' + target);
-      const r = CM.rectOf(el, S.camera);
+      const r = rectNow(el, S, tl, at);
       const b = document.createElement('div');
       b.className = `cm-scan is-${tone}`;
       Object.assign(b.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: band + 'px' });

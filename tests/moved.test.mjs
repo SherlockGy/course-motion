@@ -1,6 +1,7 @@
 // 回归测试：东西移动过之后，指着它的动作还对得上；机检分得清“被画框切”和“被外层裁”
 //   S.circle 圈飞过来的东西：圈在新位置；圈画好后目标移走、消失：报 link_detached；用 until 收掉就不报
 //   S.cursorTo 指飞过来的东西：到新位置；S.gauge 换颜色：到时间才变
+//   作者用 tl.to 挪走整张卡片后：光标、S.carry 按卡片里那一格的新位置算；S.noteIn 整条被藏过也显得出来
 //   S.fly：元素先被作者用 tl.to 移动过，从停下的地方起飞，落点仍然对准
 //   S.closeup 特写：目标占到画面大半、在字幕带以上；会露半截的邻居收走，拉远后放回来；整个在画外的不动
 //   字幕条压住卡片：报；大窗口底边出画、滚动区裁掉、写了理由的不报
@@ -98,6 +99,45 @@ CM.init({ beats: 'beats.json' });
   ok('圈好以后目标消失：报圈还留着', of('丙').some((i) => i.t >= 3 && /已经看不见了/.test(i.msg)), of('丙').map((i) => i.msg.slice(0, 80)).join(' | '));
   const cut = issues.filter((i) => i.code === 'element_cut').map((i) => i.msg);
   ok('被外层裁掉的格子不报半截出画，真的伸出画框的照报', !cut.some((m) => /#cell/.test(m)) && cut.length === 1, cut.map((m) => m.slice(0, 60)).join(' | '));
+
+  // 作者自己用 tl.to 挪走整张卡片，再指卡片里的一格、从这一格搬字出去
+  fs.writeFileSync(path.join(dir, 'scene.js'), `CM.scene('main', { from: 'A', to: 'A', pre: 0.5, post: 1 }, (tl, S) => {
+  const cam = S.camera;
+  const box = (parent, id, x, y, w, h, text) => {
+    const el = document.createElement('div');
+    el.id = id;
+    el.textContent = text;
+    Object.assign(el.style, { position: 'absolute', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', fontSize: '40px', background: '#fff' });
+    parent.appendChild(el);
+    return el;
+  };
+  const card = box(cam, 'card', 200, 200, 400, 240, '');
+  const cell = box(card, 'cell', 40, 120, 120, 60, '甲');
+  const goal = box(cam, 'goal', 1400, 700, 420, 60, '填好以后 发给项目群');
+  const cur = Props.cursor(cam, { x: 100, y: 900 });
+  tl.to(card, { x: 600, y: 100, duration: 0.5 }, 0.6);
+  S.cursorTo(cur, cell, { at: 1.4, dur: 0.4 });
+  S.carry(cell, goal, { at: 2.4, dur: 0.8, label: '填好以后发给项目群', sfx: null, landSfx: null });
+  tl.to(card, { x: 0, y: 0, duration: 0.5 }, 4);
+  const note = Props.note(cam, { x: 900, y: 860, text: '看得见', iconName: 'check' });
+  note.style.opacity = '0';
+  S.noteIn(note, { at: 2 });
+});
+CM.init({ beats: 'beats.json' });
+`);
+  const { page: pw, errors: ew } = await openProject(browser, srv.url);
+  const midOf = (q) => pw.evaluate((x) => { const b = document.querySelector(x).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, l: b.left, t: b.top }; }, q);
+  await seek(pw, 2);
+  const [cellA, curA] = [await midOf('#cell'), await midOf('.p-cursor')];
+  ok('卡片被作者挪走后，光标指到格子的新位置', ew.length === 0 && Math.hypot(cellA.x - curA.l, cellA.y - curA.t) < 12, `${ew.join('；')} ${JSON.stringify([cellA, curA])}`);
+  await seek(pw, 2.5);
+  const [cellB, carryB] = [await midOf('#cell'), await midOf('.cm-carry')];
+  ok('S.carry 从格子的新位置起飞', Math.hypot(cellB.x - carryB.x, cellB.y - carryB.y) < 12, JSON.stringify([cellB, carryB]));
+  await seek(pw, 3.2);
+  ok('S.noteIn：整条被藏过，到时间也看得见', await pw.evaluate(() => getComputedStyle(document.querySelector('.p-note')).opacity === '1'));
+
+  const brief = (await checkProject(srv.url)).issues.filter((i) => i.code === 'text_too_brief').map((i) => i.msg);
+  ok('飞过去的小卡片和落点只差一个空格：不报停太短', !brief.some((m) => /填好以后/.test(m)), brief.join(' | '));
 
   // 特写：另写一个场景
   fs.writeFileSync(path.join(dir, 'scene.js'), `CM.scene('main', { from: 'A', to: 'A', pre: 0.5, post: 1 }, (tl, S) => {
