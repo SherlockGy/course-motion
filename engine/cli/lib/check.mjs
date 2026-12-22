@@ -25,6 +25,8 @@ export const STATIC_NEAR = 5;
 //   几乎不变：灰度差超过 nearDelta 的像素占比低于 nearArea
 export const STILL_PIX = { w: 192, h: 93, clipH: 930, band: [0.08, 0.84], deadDelta: 6, deadArea: 0.0005, nearDelta: 10, nearArea: 0.004 };
 // 构图偏移持续这么久才报（秒）：短暂的偏移通常是在等后面的元素进场
+const THIN_SHARE = 0.36; // 内容的高不到字幕带以上的这个比例，算只占一条
+const THIN_SPAN = 2.5; // 停这么久才提示（秒）
 const COMPOSITION_SPAN = 1.5;
 
 // 在页面里执行的采样函数：返回当前时刻所有“观众可见文字”的信息、被画框切掉一部分的元素、互相压盖的小标签
@@ -1205,6 +1207,15 @@ export async function checkProject(baseUrl, { step = 0.25, only = null } = {}) {
       if (topGap >= 0.28 && topGap - botGap >= 0.18) return { dir: 'down', topGap, botGap };
       return null;
     };
+    // 只占一条的画面：上下都空着，内容的高不到字幕带以上的 THIN_SHARE，停了 THIN_SPAN 秒以上。给 cm check 末尾的“看一眼大小”用，不算提醒
+    const thin = [];
+    thumbs.forEach((d, i) => {
+      const b = bounds(d, i);
+      if (!b || b[1] - b[0] >= THIN_SHARE) return;
+      const run = thin[thin.length - 1];
+      if (run && run.i === i - 1) { run.i = i; run.to = d.t + step; run.share = Math.max(run.share, b[1] - b[0]); } else thin.push({ i, from: d.t, to: d.t + step, share: b[1] - b[0] });
+    });
+
     let comp = null;
     const flushComp = (endT) => {
       if (comp && endT - comp.from >= COMPOSITION_SPAN) {
@@ -1241,7 +1252,7 @@ export async function checkProject(baseUrl, { step = 0.25, only = null } = {}) {
       if (!covered) add('beat_uncovered', b.start, `台词 ${b.id} 的时间段没有被任何场景完整覆盖`);
     }
 
-    return { info, issues, allowed, samples: samples.length, part, zoomMax: Math.max(...samples.map((s) => s.zoom)) };
+    return { info, issues, allowed, samples: samples.length, part, thin: thin.filter((x) => x.to - x.from >= THIN_SPAN), zoomMax: Math.max(...samples.map((s) => s.zoom)) };
   } finally {
     await browser.close();
   }

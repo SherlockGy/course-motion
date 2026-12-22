@@ -139,6 +139,23 @@ CM.init({ beats: 'beats.json' });
   const brief = (await checkProject(srv.url)).issues.filter((i) => i.code === 'text_too_brief').map((i) => i.msg);
   ok('飞过去的小卡片和落点只差一个空格：不报停太短', !brief.some((m) => /填好以后/.test(m)), brief.join(' | '));
 
+  // 内容只占一条：一排小卡片停几秒要提示，铺开的不提示
+  const row = (h) => `CM.scene('main', { from: 'A', to: 'A', pre: 0.5, post: 1 }, (tl, S) => {
+  for (let i = 0; i < 5; i++) {
+    const el = document.createElement('div');
+    el.textContent = '第' + (i + 1) + '份';
+    Object.assign(el.style, { position: 'absolute', left: 200 + i * 310 + 'px', top: 465 - ${h} / 2 + 'px', width: '260px', height: '${h}px', fontSize: '40px', background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.2)' });
+    S.camera.appendChild(el);
+  }
+});
+CM.init({ beats: 'beats.json' });
+`;
+  const sizeHint = (h) => {
+    fs.writeFileSync(path.join(dir, 'scene.js'), row(h));
+    return /看一眼大小：[\s\S]*（A）高只占/.test(spawnSync(process.execPath, [path.join(SKILL_ROOT, 'engine', 'cli', 'cm.mjs'), 'check', dir], { encoding: 'utf8' }).stdout);
+  };
+  ok('一排小东西只占一条：提示看一眼大小；占满的不提示', sizeHint(200) && !sizeHint(600));
+
   // 特写：另写一个场景
   fs.writeFileSync(path.join(dir, 'scene.js'), `CM.scene('main', { from: 'A', to: 'A', pre: 0.5, post: 1 }, (tl, S) => {
   const cam = S.camera;

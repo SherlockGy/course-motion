@@ -487,7 +487,7 @@ async function main() {
 
   if (cmd === 'check') {
     return withServer(dir, async (url) => {
-      const { issues, allowed, samples, info, part, zoomMax } = await checkProject(url, { step: parseFloat(args.step || '0.25'), only: args.only });
+      const { issues, allowed, samples, info, part, thin, zoomMax } = await checkProject(url, { step: parseFloat(args.step || '0.25'), only: args.only });
       const beats = part.ids ? info.beats.filter((b) => part.ids.includes(b.id)) : info.beats;
       issues.push(...voiceIssues(info, await voiceReport(beats, dir)));
       const errs = issues.filter((i) => i.level === 'error');
@@ -516,6 +516,14 @@ async function main() {
       // 整片一个景别：只提示，不算提醒。有的片子确实不用推近
       if (!part.label && info.duration > 15 && zoomMax < 1.3) {
         console.log(`\n看一眼镜头：整片都是全景，最多只放大到 ${zoomMax.toFixed(2)} 倍。对照分镜，哪几句讲的是某一处（一个数、一行字、一个人的反应），用 S.closeup 推到跟前，讲完拉回来；一句都没有就不用管`);
+      }
+      // 内容只占横着的一条、上下大片空着：同样只提示
+      if (thin.length) {
+        const where = thin.map((x) => {
+          const ids = info.beats.filter((b) => b.start < x.to && b.end > x.from).map((b) => b.id).join('、');
+          return `${x.from.toFixed(1)}–${x.to.toFixed(1)} 秒${ids ? `（${ids}）` : ''}高只占 ${Math.round(x.share * 100)}%`;
+        }).join('；');
+        console.log(`\n看一眼大小：${where}，内容缩成横着的一条，上下空着，在手机上看不清。一排同样的东西不用一样大：台词说到哪一个，就把哪一个放大、拿到前面来，或用 S.closeup 推过去；要看全部时排成两行。有意留白就不用管`);
       }
       fs.writeFileSync(path.join(dir, 'out', 'check.json'), JSON.stringify(issues, null, 2));
       fs.writeFileSync(path.join(dir, 'out', 'check-allowed.json'), JSON.stringify(allowed, null, 2));

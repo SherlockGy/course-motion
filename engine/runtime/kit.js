@@ -177,6 +177,7 @@
        * fill：占画面多宽（0.3–0.9，默认 0.5）；max：最多放大几倍（默认 2.8）
        * until：到这个时间拉回全景；不给就一直停在特写，直到下一次 S.closeup、S.focus 或 S.wide
        * keep：旁边哪几件不要收走（例如马上要从边上飞进来的）
+       * 目标在一张卡片里时，卡片里别的内容照常留着，被画框切到是正常的特写；不要自己藏掉，藏了会剩一大块空白
        * 目标要先停稳再拍。返回推到位的时间
        */
       closeup(target, { frame = null, fill = 0.5, max = 2.8, at = 0, dur = 0.9, until = null, keep = [], ease = 'power3.inOut', sfx = null } = {}) {
