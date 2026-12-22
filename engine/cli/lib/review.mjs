@@ -292,7 +292,9 @@ function beatSeconds(dir) {
  */
 export function sampleHint(dir, duration) {
   const file = path.join(dir, '设计说明.md');
-  if (!exists(file) || duration <= 15 || exists(path.join(dir, VIDEO))) return null;
+  // 出过成片就不再要小样；改之前把旧成片改名留着对比的（完善透镜第 9 步）也算出过
+  const released = exists(path.join(dir, VIDEO)) || exists(path.join(dir, 'out', 'video-改前.mp4'));
+  if (!exists(file) || duration <= 15 || released) return null;
   const text = fs.readFileSync(file, 'utf8');
   if (!/^分镜状态[：:]\s*(已确认|自己先定)/m.test(text)) return null;
   const rendered = exists(path.join(dir, 'out')) && fs.readdirSync(path.join(dir, 'out')).some((f) => /^video-.+\.mp4$/.test(f));

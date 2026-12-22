@@ -93,6 +93,10 @@ CM.init({ beats: 'beats.json' });
   fs.writeFileSync(path.join(plan, 'out', 'video.mp4'), 'x');
   ok('小样提醒：已经出过成片：不提醒', sampleHint(plan, 30) === null);
 
+  fs.renameSync(path.join(plan, 'out', 'video.mp4'), path.join(plan, 'out', 'video-改前.mp4'));
+  fs.rmSync(path.join(plan, 'out', 'video-L02-L03.mp4'));
+  ok('小样提醒：旧成片改名成“改前”留着对比：算出过成片，不提醒、不停', sampleHint(plan, 30) === null && sampleGate(plan, 30) === null, sampleHint(plan, 30) || '');
+
   // 5. 审片页只放这一小块
   const msg = reviewMessage(dir, 'http://x/review.html?p=1&only=L02-L03', 'L02-L03');
   ok('发给用户的话：说清先看哪几句、看什么、其余还没做', /先做了 L02 到 L03 这一小块/.test(msg) && /风格、节奏/.test(msg) && /灰掉的还没做/.test(msg), msg.split('\n')[1]);
