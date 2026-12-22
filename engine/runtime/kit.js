@@ -448,6 +448,15 @@
         if (cs.position === 'static') el.style.position = 'relative';
         const ln = document.createElement('i');
         ln.className = `cm-strike is-${tone}`;
+        // 块元素比里面的字宽（撑满整行）：线只画到字的两头，不横跨整行。按比例算，不受缩放影响
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const [b, w] = [el.getBoundingClientRect(), range.getBoundingClientRect()];
+        if (b.width > 0 && w.width > 0 && w.width < b.width * 0.95) {
+          const pad = w.width * 0.04;
+          ln.style.left = ((w.left - pad - b.left) / b.width) * 100 + '%';
+          ln.style.right = ((b.right - w.right - pad) / b.width) * 100 + '%';
+        }
         el.appendChild(ln);
         S.declare(ln, 'over', reason);
         S.enter(ln, { scaleX: 0 }, { scaleX: 1, duration: dur, ease: 'power2.inOut' }, at);
@@ -861,7 +870,7 @@
       const src = typeof from === 'string' ? S.$(from) : from;
       if (!el || !src) throw new Error('[cm] S.open 找不到元素：' + (el ? from : target));
       const r = CM.rectOf(el, S.camera);
-      const f = CM.rectOf(src, S.camera);
+      const f = rectNow(src, S, tl, at);
       // 等比缩放（不把文字压扁），起始大小取来源的宽、高里较紧的那个比例
       const s0 = Math.max(0.06, Math.min(f.w / r.w, f.h / r.h));
       S.enter(el, { opacity: 0, x: f.cx - r.cx, y: f.cy - r.cy, scale: s0, transformOrigin: '50% 50%' }, { opacity: 1, x: 0, y: 0, scale: 1, duration: dur, ease }, at);
@@ -878,7 +887,7 @@
       const dst = typeof into === 'string' ? S.$(into) : into;
       if (!el || !dst) throw new Error('[cm] S.close 找不到元素：' + (el ? into : target));
       const r = CM.rectOf(el, S.camera);
-      const f = CM.rectOf(dst, S.camera);
+      const f = rectNow(dst, S, tl, at + dur);
       const s1 = Math.max(0.06, Math.min(f.w / r.w, f.h / r.h));
       tl.to(el, { x: f.cx - r.cx, y: f.cy - r.cy, scale: s1, transformOrigin: '50% 50%', duration: dur, ease }, at);
       // 淡出比缩小早结束：走到一半时已淡过一半，快到收回处（八成时间）已看不见，

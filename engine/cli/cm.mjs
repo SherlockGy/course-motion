@@ -10,7 +10,7 @@ import { loadCheckCodes, printRules } from './lib/codes.mjs';
 import { runDoctor, printDoctor } from './lib/doctor.mjs';
 import { startDesk } from './lib/desk.mjs';
 import { beatRange } from './lib/part.mjs';
-import { isProject, parseFeedback, feedbackTodo, reviewMessage, designWarnings, sampleHint, FEEDBACK_FILE } from './lib/review.mjs';
+import { isProject, parseFeedback, feedbackTodo, reviewMessage, designWarnings, sampleHint, sampleGate, FEEDBACK_FILE } from './lib/review.mjs';
 
 // 要开浏览器的模块（依赖 puppeteer-core）用到时才引入：依赖还没装好时，doctor、rules、lib、new、sfx 仍能用
 let launch, openProject, renderVideo, projectFingerprint, run, makeSheet, makeStill, makeMarked, defaultTimes, checkProject;
@@ -487,6 +487,9 @@ async function main() {
 
   if (cmd === 'check') {
     return withServer(dir, async (url) => {
+      // 小样还没做：整片先不查（先不读时长判断一次，免得多开浏览器）
+      const gate = !args.only && sampleGate(dir, Infinity) && sampleGate(dir, (await getInfo(url)).duration);
+      if (gate) { console.error(gate); process.exitCode = 1; return; }
       const { issues, allowed, samples, info, part, thin, zoomMax } = await checkProject(url, { step: parseFloat(args.step || '0.25'), only: args.only });
       const beats = part.ids ? info.beats.filter((b) => part.ids.includes(b.id)) : info.beats;
       issues.push(...voiceIssues(info, await voiceReport(beats, dir)));

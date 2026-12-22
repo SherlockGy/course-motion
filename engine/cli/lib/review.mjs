@@ -296,9 +296,38 @@ export function sampleHint(dir, duration) {
   const text = fs.readFileSync(file, 'utf8');
   if (!/^分镜状态[：:]\s*(已确认|自己先定)/m.test(text)) return null;
   const rendered = exists(path.join(dir, 'out')) && fs.readdirSync(path.join(dir, 'out')).some((f) => /^video-.+\.mp4$/.test(f));
-  if (!rendered) return '还没做小样：先只把最关键的两三句做到成片的样子（cm render <工程目录> --only L02-L03 --draft），定下样子和节奏再写其余句子。全写完再回头改，要多改几倍（制作透镜第 5 步）';
+  if (!rendered) return `还没做小样：先只把最关键的两三句做到成片的样子（cm render <工程目录> --only ${sampleRange(text)} --draft），定下样子和节奏再写其余句子。全写完再回头改，要多改几倍（制作透镜第 5 步）`;
   if (!/^小样状态[：:]\s*(已确认|自己先定)/m.test(text)) return '小样渲出来了，还没定：请用户看过点头（或用户说过你先定，就自己看过、改过一轮），再把“小样状态”写进设计说明（制作透镜第 5 步）';
   return null;
+}
+
+// 小样做哪几句：段落表里“最关键的一下”写到的那句，加上它前一句；读不出时用 L02-L03 举例
+function sampleRange(text) {
+  const d = parseDesign(text);
+  const ids = [...new Set(d.rows.map((r) => r.beat))];
+  for (const a of d.acts) {
+    const i = ids.indexOf(/[A-Za-z]+\d+/.exec(a['最关键的一下'] || '')?.[0]);
+    if (i >= 0 && ids.length > 1) return i > 0 ? `${ids[i - 1]}-${ids[i]}` : `${ids[0]}-${ids[1]}`;
+  }
+  return 'L02-L03';
+}
+
+/**
+ * 整片机检要不要先停下：小样还没渲出来，也没有用户点过头的，返回该怎么做；不用停时返回 null。
+ * 整片都查完改完再补小样，小样就失去了意义：先在两三句上把样子、节奏定下来，其余句子照它做
+ */
+export function sampleGate(dir, duration) {
+  const hint = sampleHint(dir, duration);
+  if (!hint || !hint.startsWith('还没做小样')) return null;
+  const text = fs.readFileSync(path.join(dir, '设计说明.md'), 'utf8');
+  if (/^小样状态[：:]\s*已确认/m.test(text)) return null;
+  const only = sampleRange(text);
+  return `先停：小样还没做，整片先不查。其余句子已经写了也先放着，只做这几句：
+  1. cm check <工程目录> --only ${only}，改到没有错误
+  2. cm sheet <工程目录> --only ${only} --every 0.4，打开图看样子、节奏、看不看得懂，改到自己挑不出毛病
+  3. cm render <工程目录> --only ${only} --draft，渲出小样，请用户点头（用户说过你先定的，自己看过、改过一轮）
+  4. 把“小样状态”写进设计说明，其余句子照小样的样子改好，再回来查整片
+（${only} 是${only === 'L02-L03' ? '举例，换成分镜里最关键的那句和它前一句' : '按段落表“最关键的一下”挑的，可以换'}）`;
 }
 
 /** 段落表“台词”格里写到的编号：L01、L03，或 L01–L03 这样的一段 */

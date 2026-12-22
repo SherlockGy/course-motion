@@ -359,7 +359,7 @@
       t,
       $: (sel) => q(sel, root),
       // 选择器、元素、元素数组都可以
-      $$: (sel) => (typeof sel === 'string' ? Array.from(root.querySelectorAll(sel)) : [].concat(sel).filter(Boolean)),
+      $$: (sel) => (typeof sel === 'string' ? Array.from(root.querySelectorAll(sel)) : (sel instanceof NodeList || sel instanceof HTMLCollection ? Array.from(sel) : [].concat(sel)).filter(Boolean)),
       rect: (sel) => rectOf(q(sel, root), cam),
 
       // 音效语义标记：type 见 engine/sfx/index.json

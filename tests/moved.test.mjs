@@ -115,7 +115,13 @@ CM.init({ beats: 'beats.json' });
   const cell = box(card, 'cell', 40, 120, 120, 60, '甲');
   const goal = box(cam, 'goal', 1400, 700, 420, 60, '填好以后 发给项目群');
   const cur = Props.cursor(cam, { x: 100, y: 900 });
+  // 整行宽的块里只有几个字：划线只到字的两头；元素列表（NodeList）直接交给动作
+  const wide = box(cam, 'wide', 100, 620, 800, 60, '四个字啊');
+  S.strike(cam.querySelectorAll('#wide'), { at: 0.6 });
+  // 从挪走之后的格子里展开
+  const pop = box(cam, 'pop', 1300, 100, 300, 200, '开');
   tl.to(card, { x: 600, y: 100, duration: 0.5 }, 0.6);
+  S.open(pop, cell, { at: 1.5, dur: 0.6, sfx: null });
   S.cursorTo(cur, cell, { at: 1.4, dur: 0.4 });
   S.carry(cell, goal, { at: 2.4, dur: 0.8, label: '填好以后发给项目群', sfx: null, landSfx: null });
   tl.to(card, { x: 0, y: 0, duration: 0.5 }, 4);
@@ -127,6 +133,12 @@ CM.init({ beats: 'beats.json' });
 `);
   const { page: pw, errors: ew } = await openProject(browser, srv.url);
   const midOf = (q) => pw.evaluate((x) => { const b = document.querySelector(x).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, l: b.left, t: b.top }; }, q);
+  await seek(pw, 2);
+  const st = await pw.evaluate(() => { const w = document.querySelector('.cm-strike').getBoundingClientRect(); return { w: w.width, l: w.left }; });
+  ok('整行宽的块：划线只盖住字，不横跨整行', st.w > 150 && st.w < 190 && st.l < 100 && st.l > 80, JSON.stringify(st));
+  await seek(pw, 1.52);
+  const [cellP, popP] = [await midOf('#cell'), await midOf('#pop')];
+  ok('S.open 从挪走之后的格子里长出来', Math.hypot(cellP.x - popP.x, cellP.y - popP.y) < 90, JSON.stringify([cellP, popP]));
   await seek(pw, 2);
   const [cellA, curA] = [await midOf('#cell'), await midOf('.p-cursor')];
   ok('卡片被作者挪走后，光标指到格子的新位置', ew.length === 0 && Math.hypot(cellA.x - curA.l, cellA.y - curA.t) < 12, `${ew.join('；')} ${JSON.stringify([cellA, curA])}`);
