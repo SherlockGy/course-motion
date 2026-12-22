@@ -204,6 +204,18 @@ CM.init({ beats: 'beats.json' });
   rw.textContent = '活动当天';
   show(rw, ...A);
   S.rewrite(rw, '周五十八点', { at: S.t('A') + 1 });
+  // 同一处改两次；底色从透明变浅蓝
+  const twice = box(S.camera, 'twice', 300, 620, 300, 60);
+  twice.textContent = '未写';
+  show(twice, ...A);
+  S.rewrite(twice, '活动当天', { at: S.t('A') + 0.2, strike: false });
+  S.rewrite(twice, '周五', { at: S.t('A') + 1.4 });
+  const hl = document.createElement('div');
+  hl.id = 'hl';
+  hl.style.cssText = 'position:absolute;left:300px;top:560px;width:300px;height:40px';
+  S.camera.appendChild(hl);
+  tl.to(hl, { backgroundColor: 'rgba(227,238,255,0.8)', duration: 0.4, ease: 'none' }, S.t('A') + 0.5);
+  tl.to(hl, { backgroundColor: 'transparent', duration: 0.4, ease: 'none' }, S.t('A') + 1.5);
   const small = box(S.camera, 'small', 800, 480, 240, 90);
   small.textContent = '周五上线';
   small.style.fontSize = '40px';
@@ -224,6 +236,19 @@ CM.init({ beats: 'beats.json' });
     if (o > 0.15 && n > 0.15) both.push(t.toFixed(2));
   }
   ok('改写：新旧字不会同时看得见', both.length === 0, both.join('、'));
+  const probe2 = (t) => seek(p3.page, t).then(() => p3.page.evaluate(() => {
+    const kids = [...document.querySelectorAll('#twice > *')].map((e) => ({ x: Math.round(e.getBoundingClientRect().left), o: +getComputedStyle(e).opacity, s: e.textContent }));
+    return { kids, bg: getComputedStyle(document.getElementById('hl')).backgroundColor };
+  }));
+  const t0 = p3.info.beats.find((b) => b.id === 'A').start; // A 句开始的全片时间
+  const q1 = await probe2(t0 + 1.35);
+  const q2 = await probe2(t0 + 2.6);
+  ok('同一处改两次：三层左边对齐', new Set(q1.kids.map((k) => k.x)).size === 1 && q1.kids.length === 3, JSON.stringify(q1.kids));
+  ok('同一处改两次：先后只露出当时那一个', q1.kids.filter((k) => k.o > 0.5).map((k) => k.s).join() === '活动当天' && q2.kids.filter((k) => k.o > 0.5).map((k) => k.s).join() === '周五', JSON.stringify([q1.kids, q2.kids]));
+  const b1 = (await probe2(t0 + 0.7)).bg;
+  const b2 = (await probe2(t0 + 1.7)).bg;
+  const b3 = (await probe2(t0 + 2.2)).bg;
+  ok('底色从透明变浅、再变透明：中途不发灰', /^rgba\(227, 238, 255, 0\.4/.test(b1) && /^rgba\(227, 238, 255, 0\.[34]/.test(b2) && /, 0\)$/.test(b3), [b1, b2, b3].join(' | '));
   const face = c3.issues.filter((i) => i.code === 'face_covered');
   ok('脸被挡住：只报挡住五官的那个人', face.length === 1 && /#p1/.test(face[0].msg), face.map((i) => i.msg.slice(0, 80)).join(' | '));
   ok('脸被挡住：写了理由的列进放行', JSON.stringify(c3.allowed).includes('文件把人埋住'));

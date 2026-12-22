@@ -152,6 +152,7 @@ try {
   const hashMd = composeFeedback({ source: { mode: 'video' }, items: [{ t: 1, beat: 'D1', text: '字被压住', x: 10, y: 10 }], overall: '节奏偏慢\n## 审片意见 · 旧笔记\n### 补充\n配色再暖' }, now);
   const hashBack = parseFeedback(hashMd);
   ok('整体意见里有 #、## 审片意见 开头的行：读回还是一段，整体意见原样', hashBack.length === 1 && hashBack[0].frame.length === 1 && hashBack[0].overall === '节奏偏慢\n## 审片意见 · 旧笔记\n### 补充\n配色再暖', JSON.stringify(hashBack.map((x) => x.overall)));
+  ok('小结：整体意见说像 PPT 的，提醒换演法；说别的不提醒', /只加镜头推拉.*不算改了/.test(feedbackTodo({ ...qb, overall: '有点像 PPT' })) && !/只加镜头推拉/.test(feedbackTodo({ ...qb, overall: '配色再暖一点' })));
   ok('小结：复查里没改好的提醒换个改法', /上次的意见没改好.*换个改法/.test(feedbackTodo(back2, ['D1', 'D2', 'D4'])));
 
   // 2b. 改过没有：成片渲染完不算 agent 按意见改过；遍历工程不会被符号链接带着转圈

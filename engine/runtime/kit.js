@@ -6,6 +6,42 @@
 (function () {
   gsap.registerPlugin(MotionPathPlugin);
 
+  // 底色动画：gsap 从“透明”变到浅色时按透明的黑起步，中间会发灰。
+  // 哪一头是全透明的，就借另一头的颜色、只变透明度，过程中一直是那个颜色
+  const rgba = (c) => {
+    const m = /^rgba?\(([^)]+)\)$/.exec(c);
+    if (!m) return null;
+    const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    return v.length >= 3 && v.every(Number.isFinite) ? [v[0], v[1], v[2], v[3] ?? 1] : null;
+  };
+  gsap.registerPlugin({
+    name: 'backgroundColor',
+    init(target, value) {
+      if (!(target instanceof Element)) return false;
+      const a = rgba(getComputedStyle(target).backgroundColor);
+      // 终点可能写成变量、色名、十六进制：借元素自己量一下，马上还原
+      const saved = target.style.backgroundColor;
+      const trans = target.style.transition;
+      target.style.transition = 'none';
+      target.style.backgroundColor = '';
+      target.style.backgroundColor = value;
+      const ok = target.style.backgroundColor !== '';
+      const b = ok ? rgba(getComputedStyle(target).backgroundColor) : null;
+      target.style.backgroundColor = saved;
+      target.style.transition = trans;
+      if (!a || !b) return false; // 认不出的写法交回 gsap 自己处理
+      this.a = a[3] === 0 ? [b[0], b[1], b[2], 0] : a;
+      this.b = b[3] === 0 ? [a[0], a[1], a[2], 0] : b;
+      this.el = target;
+      this._props.push('backgroundColor');
+      return true;
+    },
+    render(r, d) {
+      const v = d.a.map((x, i) => x + (d.b[i] - x) * r);
+      d.el.style.backgroundColor = `rgba(${v.slice(0, 3).map((x) => Math.round(Math.max(0, Math.min(255, x)))).join(',')},${Math.max(0, Math.min(1, v[3])).toFixed(4)})`;
+    },
+  });
+
   // 记录物件“当前位置”（构建期按时间顺序推进），用来计算下一段运动的起点。
   // x / y 是元素不带自身变换时左上角在镜头层里的位置，按实际外接框量出来，不依赖 style.left/top，
   // 所以非绝对定位的元素也能算对。
@@ -412,21 +448,27 @@
      * 原地改写：同一个位置上，旧内容被划掉、淡出，新内容升起并刷上底色。
      * 旧内容和新内容叠在同一格里，格子宽度取两者较大的，所以改写时同一行的其他东西不会跳。
      * 元素上原有的荧光笔标记会在改写开始时淡掉。
-     * text 可以是文字或一小段 HTML。返回改写完成的时间
+     * 同一处可以改好几次，按时间先后写。text 可以是文字或一小段 HTML。返回改写完成的时间
      */
     rewrite(sel, text, { at = 0, strike = true, tone = 'good', mark = true, sfx = 'tap' } = {}) {
       const el = typeof sel === 'string' ? S.$(sel) : sel;
       if (!el) throw new Error('[cm] S.rewrite 找不到元素：' + sel);
-      const old = document.createElement('span');
-      old.className = 'cm-rw-old';
-      while (el.firstChild) old.appendChild(el.firstChild);
+      // 同一处改过一次的，上次的新字就是这次的旧字，直接接着用；再包一层会散架
+      let old = el.classList.contains('cm-rw') ? [...el.children].filter((c) => c.matches('.cm-rw-new')).pop() : null;
+      if (old) old.style.position = 'relative';
+      else {
+        old = document.createElement('span');
+        old.className = 'cm-rw-old';
+        while (el.firstChild) old.appendChild(el.firstChild);
+        el.appendChild(old);
+      }
       const nu = document.createElement('span');
       nu.className = 'cm-rw-new';
       nu.innerHTML = text;
       el.classList.add('cm-rw');
       // 叠放靠 inline-grid：直接写在元素上，道具自己的 display 样式（例如 inline-block）不会把它盖掉
       el.style.display = 'inline-grid';
-      el.append(old, nu);
+      el.appendChild(nu);
 
       const t1 = at + (strike ? 0.2 : 0);
       if (strike) S.strike(old, { at, dur: 0.22, reason: '改写：划掉旧内容' });

@@ -49,7 +49,7 @@ function printHelp() {
   cm preview <工程目录> [--port 5173]       本地预览，浏览器打开后可拖动时间轴
   cm props [名字]                          列出全部道具（表格、对话窗口、手机、时间条、人……）；带名字看它的参数、部位和怎么让它变
   cm sfx                                   列出音效类型、铺底音乐和 bgm-dip 让位规则
-  cm info <工程目录>                        打印节拍（含配音实际时长）、场景、音效标记、有意静止和版式声明
+  cm info <工程目录> [--word "L02@关键词"]  打印节拍（含配音实际时长）、场景、卡点词落在第几秒、音效标记、有意静止和版式声明
   cm still <工程目录> --at <秒> [-o 文件]   导出单帧
   cm sheet <工程目录> [--only L03-L04] [--every 秒] [--from 秒 --to 秒] [--cols 4] [-o 文件]
                                            导出帧条（默认每句台词取三个时刻；文件名自动加序号，不覆盖上一轮）
@@ -222,9 +222,14 @@ function voiceIssues(info, vr) {
   return out;
 }
 
-async function getInfo(url) {
+// refs：要换算成秒的卡点词（'L02@关键词'），用引擎自己的换算，结果放在 info.wordTimes
+async function getInfo(url, refs = []) {
   const browser = await launch();
-  try { return (await openProject(browser, url)).info; } finally { await browser.close(); }
+  try {
+    const { page, info } = await openProject(browser, url);
+    if (refs.length) info.wordTimes = await page.evaluate((list) => list.map((ref) => { try { return { ref, t: window.CM.absTime(ref) }; } catch { return { ref, t: null }; } }), refs);
+    return info;
+  } finally { await browser.close(); }
 }
 
 const fmt = (t) => t.toFixed(2).padStart(6);
@@ -332,7 +337,11 @@ async function main() {
     const name = args._[0];
     if (name) {
       if (!docs[name] || name === 'part') { console.error(`没有道具「${name}」。现有：${Object.keys(docs).filter((k) => k !== 'part').join('、')}`); process.exit(1); }
-      console.log(`Props.${name}\n${docs[name]}\n\n参数的默认值看 props/office.js 里的 ${name}(…)`);
+      // 参数和默认值直接从函数头上取，等号后面就是默认值
+      const src = fs.readFileSync(path.join(SKILL_ROOT, 'props/office.js'), 'utf8');
+      const head = new RegExp(`^    ${name}\\(parent(?:, \\{([\\s\\S]*?)\\} = \\{\\})?\\) \\{$`, 'm').exec(src);
+      const sig = (head?.[1] || '').replace(/\s+/g, ' ').trim();
+      console.log(`Props.${name}\n${docs[name]}\n\n${sig ? `参数（等号后面是默认值）：{ ${sig} }` : `参数看 props/office.js 里的 ${name}(…)`}`);
       return;
     }
     console.log('道具（现成的物件，在 scene.js 里用 Props.名字(S.camera, { … }) 建）：');
@@ -379,7 +388,11 @@ async function main() {
 
   if (cmd === 'info') {
     return withServer(dir, async (url) => {
-      const info = await getInfo(url);
+      // 卡点词：--word 问的，加上 scene.js 里 S.t('L02@关键词') 用到的
+      const asked = args.word ? String(args.word).split(/[,，]/).map((x) => x.trim()).filter(Boolean) : [];
+      const code = fs.existsSync(path.join(dir, 'scene.js')) ? fs.readFileSync(path.join(dir, 'scene.js'), 'utf8') : '';
+      const used = [...code.matchAll(/\(\s*['"`]([A-Za-z0-9_-]+@[^'"`${}\n]+)['"`]/g)].map((m) => m[1].trim());
+      const info = await getInfo(url, [...new Set([...asked, ...used])]);
       const vr = await voiceReport(info.beats, dir);
       const d = info.beatDefaults;
       console.log(`总时长 ${info.duration.toFixed(2)} 秒`);
@@ -392,6 +405,11 @@ async function main() {
       });
       console.log('\n场景：');
       info.scenes.forEach((s) => console.log(`  ${s.id.padEnd(16)} ${fmt(s.start)} → ${fmt(s.end)}`));
+      const words = (info.wordTimes || []).filter((x) => x.t != null || asked.includes(x.ref));
+      if (words.length) {
+        console.log('\n卡点词（全片时间；问别的词：--word "L02@关键词"）：');
+        words.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9)).forEach((x) => console.log(`  ${x.t != null ? fmt(x.t) : '找不到'}  ${x.ref}${x.t == null ? '（没有这句台词，或台词里没有这个词）' : ''}`));
+      }
       console.log(`\n音效标记（${info.cues.length} 个）：`);
       info.cues.forEach((c) => console.log(`  ${fmt(c.t)}  ${c.type}${c.gain !== 1 ? ' ×' + c.gain : ''}`));
       if (info.holds.length) {

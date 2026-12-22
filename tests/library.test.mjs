@@ -55,6 +55,8 @@ for (const { name, dir } of projects) {
   const one = cli('props', 'timebar');
   ok('cm props timebar：有参数、部位、怎么让它变', one.status === 0 && /limit/.test(one.stdout) && /部位：/.test(one.stdout) && /tl\.to\(bar/.test(one.stdout));
   const bad = cli('props', 'nope');
+  const sigs = names.filter((n) => !/参数（等号后面是默认值）：\{ (.*, )?[xyw]( = \d+)?[, ]/.test(cli('props', n).stdout));
+  ok('cm props <名字>：每个道具都打印参数和默认值', sigs.length === 0, sigs.join('、'));
   ok('cm props 写错名字：退出码 1，列出有哪些', bad.status === 1 && /没有道具「nope」/.test(bad.stderr) && /timebar/.test(bad.stderr));
 }
 done();

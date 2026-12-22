@@ -288,13 +288,13 @@ function beatSeconds(dir) {
 
 /**
  * 该先做小样却没做：给 agent 一句提醒（cm still、整片的 cm check 和 cm render 打印），不用做时返回 null
- *   只管照制作透镜做的工程（设计说明里写着分镜已确认）；短片（15 秒以内）、已经出过成片的不提醒
+ *   只管照制作透镜做的工程（设计说明里写着分镜已确认，或用户让先定的）；短片（15 秒以内）、已经出过成片的不提醒
  */
 export function sampleHint(dir, duration) {
   const file = path.join(dir, '设计说明.md');
   if (!exists(file) || duration <= 15 || exists(path.join(dir, VIDEO))) return null;
   const text = fs.readFileSync(file, 'utf8');
-  if (!/^分镜状态[：:]\s*已确认/m.test(text)) return null;
+  if (!/^分镜状态[：:]\s*(已确认|自己先定)/m.test(text)) return null;
   const rendered = exists(path.join(dir, 'out')) && fs.readdirSync(path.join(dir, 'out')).some((f) => /^video-.+\.mp4$/.test(f));
   if (!rendered) return '还没做小样：先只把最关键的两三句做到成片的样子（cm render <工程目录> --only L02-L03 --draft），定下样子和节奏再写其余句子。全写完再回头改，要多改几倍（制作透镜第 5 步）';
   if (!/^小样状态[：:]\s*(已确认|自己先定)/m.test(text)) return '小样渲出来了，还没定：请用户看过点头（或用户说过你先定，就自己看过、改过一轮），再把“小样状态”写进设计说明（制作透镜第 5 步）';
@@ -623,7 +623,13 @@ export function feedbackTodo(s, beatIds = [], earlier = []) {
   // 上次的意见用户没点改好没有：不能当改好了
   const unsure = s.recheck.filter((r) => r.status === RECHECK_NONE);
   if (unsure.length) todo.push(`上次的意见有 ${unsure.length} 条用户没说改好没有（“上次的意见改好没有”一节里写着“没表态”）：别当改好了；自己对着那一处再看一遍，下次给用户看时请用户点一下`);
-  if (s.overall) todo.push('整体意见：看上面“整体意见”一节');
+  if (s.overall) {
+    todo.push('整体意见：看上面“整体意见”一节。先落到具体句子：是哪几句让用户这么觉得，再改那几句');
+    // 说画面平、像幻灯片：最省事的改法是加推拉、抖动，演法没变，用户看完还是这句话
+    if (/PPT|幻灯|太平|平淡|单调|呆板|无聊|没意思|死板|不够活|活一点|生动|没有?动/i.test(s.overall)) {
+      todo.push('整体意见说的是画面平：逐句数一遍，哪几句只是换字、打勾、变色、冒出一样东西；挑最关键的一两句换演法，让里面的东西真的发生一件事。只加镜头推拉、抖动、放大弹一下，不算改了');
+    }
+  }
   const keep = [];
   // 同一句既说可以又提了意见：只改意见说的那处，别的别动
   const commented = new Set([...s.frame.map((f) => f.beat), ...s.board.map((b) => b.beat)]);
