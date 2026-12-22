@@ -39,6 +39,26 @@ function hookSignals() {
   }
 }
 
+// 这次运行里浏览器要不要关掉它自己的沙箱：外层已经是沙箱（有的 agent 把命令放在系统沙箱里跑）时，
+// 浏览器起得来，页面却打不开（报 Requesting main frame too early），因为沙箱里不能再套沙箱。
+// 先按正常方式开，确认页面打不开才关；只打开本机的工程页面，外层沙箱照样管着它
+let noSandbox = false;
+
+// 真的开一个空白页，确认页面能用。浏览器能启动不等于页面能打开
+async function canOpenPage(browser) {
+  let timer = null;
+  try {
+    const open = browser.newPage().then(async (p) => { await p.goto('about:blank'); await p.close(); });
+    open.catch(() => { /* 超时之后才失败的，不再处理 */ });
+    await Promise.race([open, new Promise((_, no) => { timer = setTimeout(() => no(new Error('15 秒内没打开空白页')), 15000); })]);
+    return null;
+  } catch (e) {
+    return e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * 启动无头浏览器。并行渲染时同时启动多个浏览器，偶尔有一个启动失败，
  * 所以失败后等一会儿自动重试，重试用完才报错
@@ -59,11 +79,21 @@ export async function launch({ retries = 3 } = {}) {
           '--window-size=1920,1080', '--hide-scrollbars', '--mute-audio', '--force-color-profile=srgb',
           '--font-render-hinting=none', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
           '--autoplay-policy=no-user-gesture-required',
+          ...(noSandbox ? ['--no-sandbox'] : []),
         ],
         defaultViewport: { width: 1920, height: 1080, deviceScaleFactor: 1 },
       });
       track(browser.process());
-      return browser;
+      const bad = await canOpenPage(browser);
+      if (!bad) return browser;
+
+      // 页面打不开：关掉这个，换成不带自身沙箱的再试一次
+      const proc = browser.process();
+      await Promise.race([browser.close().catch(() => {}), sleep(3000)]);
+      try { proc?.kill('SIGKILL'); } catch { /* 已经退出 */ }
+      if (noSandbox) throw bad;
+      noSandbox = true;
+      attempt--; // 换启动方式不算一次重试
     } catch (e) {
       lastErr = e;
       if (attempt < retries) {

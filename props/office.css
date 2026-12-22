@@ -43,6 +43,14 @@
 .p-sheet-row .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 /* 格子里的字不折行：折行会掉进下一行、压住别的字（列多时把表格放宽） */
 .p-sheet-row > span { white-space: nowrap; min-width: 0; }
+/* 部位取的是格子里的字，圈出、连线贴着字，不贴着整格 */
+.p-sheet-cell > span { display: inline-block; }
+/* 要观众读内容的大表 */
+.p-sheet.is-big .p-sheet-grid { font-size: 30px; padding: 6px 0 18px; }
+.p-sheet.is-big .p-sheet-row { height: 72px; padding: 0 32px; gap: 18px; }
+.p-sheet.is-big .p-sheet-row.is-head { height: 60px; font-size: 28px; }
+.p-sheet.is-big .p-sheet-head { height: 84px; padding: 0 32px; }
+.p-sheet.is-big .p-sheet-title { font-size: 36px; }
 /* 选中高亮层：动画时从左向右铺开 */
 .p-sheet-row .sel {
   position: absolute;
@@ -268,6 +276,7 @@
 .p-note .p-icon { font-size: 46px; }
 .p-note.is-bad { color: var(--bad); }
 .p-note.is-good { color: var(--good); }
+.p-note.is-warn { color: #B85600; }
 .p-note.is-mute { color: var(--ink-3); font-weight: 700; }
 
 /* 对话气泡：助手回复（左侧，白底） */
@@ -560,3 +569,67 @@
 .p-ph-screen { flex: 1; position: relative; overflow: hidden; }
 .p-ph-home { flex: none; position: relative; height: 24px; }
 .p-ph-home::after { content: ''; position: absolute; left: 50%; top: 8px; width: 128px; height: 5px; margin-left: -64px; border-radius: 3px; background: var(--ink); }
+
+/* ---------- 时间条（Props.timebar） ---------- */
+/* 位置都由变量算：--v 填到哪，--a、--b 一块的起止，--k 刻度，--lim 上限，--max 满格 */
+.p-timebar { position: absolute; height: var(--bar-h); }
+.p-tb-track { position: absolute; inset: 0; border-radius: 18px; background: #E1E7EF; box-shadow: inset 0 2px 5px rgba(14, 23, 38, 0.1); overflow: hidden; }
+.p-tb-fill, .p-tb-over { position: absolute; top: 0; bottom: 0; }
+.p-tb-fill { left: 0; width: calc(min(var(--v), var(--lim)) / var(--max) * 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, #fff), var(--accent)); }
+.p-tb-over { left: calc(var(--lim) / var(--max) * 100%); width: calc(max(0, var(--v) - var(--lim)) / var(--max) * 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--bad) 80%, #fff), var(--bad)); }
+.p-tb-limit { position: absolute; top: -18px; bottom: -2px; left: calc(var(--lim) / var(--max) * 100%); width: 6px; margin-left: -3px; border-radius: 3px; background: var(--ink); }
+.p-tb-tick { position: absolute; top: calc(100% + 24px); left: calc(var(--k) / var(--max) * 100%); transform: translateX(-50%); font-size: 30px; font-weight: 600; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.p-tb-tick i { position: absolute; left: 50%; top: -18px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; background: var(--ink-4); }
+.p-tb-block { position: absolute; top: 8px; bottom: 8px; left: calc(var(--a) / var(--max) * 100% + 3px); width: calc((var(--b) - var(--a)) / var(--max) * 100% - 6px); display: flex; align-items: center; justify-content: center; border-radius: 12px; font-size: 30px; font-weight: 650; white-space: nowrap; overflow: hidden; box-shadow: 0 2px 5px rgba(14, 23, 38, 0.14); }
+.p-tb-block.is-accent { background: #fff; color: var(--accent-ink); }
+.p-tb-block.is-good { background: var(--good); color: #fff; }
+.p-tb-block.is-warn { background: var(--warn); color: #fff; }
+.p-tb-block.is-bad { background: var(--bad); color: #fff; }
+.p-tb-block.is-mute { background: #C9D2DE; color: var(--ink-2); }
+
+/* ---------- 钟（Props.clock） ---------- */
+/* 指针角度由 --min（零点起的分钟数）算：分针每分钟 6 度，时针每分钟 0.5 度 */
+.p-clock { position: absolute; border-radius: 50%; }
+.p-ck-face { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #fff 60%, #F0F3F8); border: calc(var(--size) * 0.045) solid var(--ink); box-shadow: var(--shadow-2), inset 0 6px 14px rgba(14, 23, 38, 0.16); }
+.p-ck-arc { position: absolute; inset: 5%; border-radius: 50%; opacity: 0.3; background: conic-gradient(from calc(var(--from) * 6deg), var(--tone) calc(min(60, var(--min) - var(--from)) * 6deg), transparent 0); }
+.p-ck-arc.is-accent { --tone: var(--accent); }
+.p-ck-arc.is-bad { --tone: var(--bad); }
+.p-ck-arc.is-good { --tone: var(--good); }
+.p-ck-arc.is-warn { --tone: var(--warn); }
+.p-ck-dot { position: absolute; left: 50%; top: 50%; width: calc(var(--size) * 0.012); height: calc(var(--size) * 0.045); margin: calc(var(--size) * -0.0225) calc(var(--size) * -0.006); border-radius: 4px; background: var(--ink-4); transform: rotate(calc(var(--i) * 30deg)) translateY(calc(var(--size) * -0.385)); }
+.p-ck-dot.is-main { background: var(--ink); height: calc(var(--size) * 0.07); }
+.p-ck-hour, .p-ck-minute { position: absolute; left: 50%; bottom: 50%; border-radius: 99px; transform-origin: 50% 100%; background: var(--ink); }
+.p-ck-hour { width: calc(var(--size) * 0.044); height: calc(var(--size) * 0.225); margin-left: calc(var(--size) * -0.022); transform: rotate(calc(var(--min) * 0.5deg)); }
+.p-ck-minute { width: calc(var(--size) * 0.03); height: calc(var(--size) * 0.335); margin-left: calc(var(--size) * -0.015); transform: rotate(calc(var(--min) * 6deg)); }
+.p-ck-pin { position: absolute; left: 50%; top: 50%; width: calc(var(--size) * 0.075); height: calc(var(--size) * 0.075); margin: calc(var(--size) * -0.0375); border-radius: 50%; background: var(--accent); border: calc(var(--size) * 0.014) solid #fff; box-sizing: border-box; box-shadow: 0 1px 4px rgba(14, 23, 38, 0.3); }
+
+/* ---------- 月历（Props.calendar） ---------- */
+.p-calendar { position: absolute; padding-bottom: calc(var(--cw) * 0.03); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-2); }
+.p-cal-head { position: relative; height: calc(var(--cw) * 0.13); display: flex; align-items: center; justify-content: center; border-radius: 24px 24px 0 0; background: var(--accent); color: #fff; font-size: calc(var(--cw) * 0.058); font-weight: 750; }
+/* 顶上两个装订环 */
+.p-cal-head i { position: absolute; top: calc(var(--cw) * -0.028); left: 22%; width: calc(var(--cw) * 0.022); height: calc(var(--cw) * 0.064); border-radius: 99px; background: linear-gradient(90deg, #5B6675, #B8C1CD 45%, #5B6675); }
+.p-cal-head i:last-child { left: auto; right: 22%; }
+.p-cal-week, .p-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: calc(var(--cw) * 0.008); padding: 0 calc(var(--cw) * 0.03); }
+.p-cal-week { padding-top: calc(var(--cw) * 0.018); font-size: calc(var(--cw) * 0.027); font-weight: 600; color: var(--ink-3); text-align: center; line-height: 2; }
+.p-cal-day { position: relative; height: calc(var(--cw) * 0.105); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--cw) * 0.002); border-radius: calc(var(--cw) * 0.014); background: #F3F6FA; }
+.p-cal-day b { font-family: var(--font-num); font-size: calc(var(--cw) * 0.038); font-weight: 650; line-height: 1.1; color: var(--ink-2); }
+.p-cal-day span { font-size: calc(var(--cw) * 0.027); font-weight: 650; line-height: 1.2; color: var(--accent-ink); white-space: nowrap; }
+
+/* ---------- 人（Props.person） ---------- */
+.p-person { position: absolute; height: var(--ph); width: calc(var(--ph) * 0.893); display: flex; flex-direction: column; align-items: center; }
+/* 手举起来时不裁掉上面和两边，只裁掉下沿以下（手平时藏在那里） */
+.p-person svg { display: block; width: 100%; flex: 1; min-height: 0; overflow: visible; clip-path: inset(-60% -40% 0 -40% round 0 0 calc(var(--ph) * 0.07) calc(var(--ph) * 0.07)); }
+.p-person.is-accent { --shirt: var(--accent); }
+.p-person.is-good { --shirt: var(--good); }
+.p-person.is-warn { --shirt: var(--warn); }
+.p-person.is-mute { --shirt: #8A96A8; }
+.p-person.is-ink { --shirt: #2B3648; }
+.p-ps-shirt { fill: var(--shirt); }
+.p-ps-collar { fill: #fff; opacity: 0.92; }
+.p-ps-neck { filter: brightness(0.93); }
+.p-ps-hair { fill: #2A2F3A; }
+.p-ps-hair.is-1 { fill: #5A3B2E; }
+.p-ps-hair.is-3 { fill: #6E7583; }
+.p-ps-eyes { fill: #1D2430; }
+.p-ps-mouth { fill: none; stroke: #A65F4A; stroke-width: 4; stroke-linecap: round; }
+.p-ps-name { margin-top: 12px; font-size: 30px; font-weight: 650; line-height: 1.2; color: var(--ink-2); white-space: nowrap; }

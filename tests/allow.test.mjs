@@ -28,7 +28,7 @@ try {
     for (const [k, re] of Object.entries(want)) ok(`报错写清怎么改：${k}`, re.test(E[k] || ''), E[k] || '没报错');
     const info = await page.evaluate(() => window.__cm.info());
     const tiers = info.checkCodes;
-    ok('层级表：客观毛病 10 项、可以拒 15 项', Object.values(tiers).filter((c) => c.tier === 'must').length === 10 && Object.values(tiers).filter((c) => c.tier === 'may').length === 15);
+    ok('层级表：客观毛病 10 项、可以拒 17 项', Object.values(tiers).filter((c) => c.tier === 'must').length === 10 && Object.values(tiers).filter((c) => c.tier === 'may').length === 17);
     ok('可以拒的每项都写了放行方式和例子', Object.values(tiers).filter((c) => c.tier === 'may').every((c) => c.scope && c.eg));
     ok('经由旧声明放行：倾斜转成 S.declare', info.declares.some((d) => d.kind === 'tilt' && /吊牌/.test(d.reason)));
   } finally {

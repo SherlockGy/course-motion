@@ -96,5 +96,32 @@
     phone: {
       make: (host) => Props.phone(host, { x: 0, y: 0 }),
     },
+
+    timebar: {
+      make: (host) => Props.timebar(host, {
+        x: 0, y: 24, w: 1200, max: 60, ticks: [0, 30, 45, 60], limit: 45, value: 54,
+        blocks: [{ id: '导入', from: 0, to: 9, text: '导入' }, { id: '演示', from: 9, to: 30, text: '演示' }, { id: '练习', from: 30, to: 45, text: '练习', tone: 'good' }],
+      }),
+    },
+
+    clock: {
+      make: (host) => {
+        const c = Props.clock(host, { x: 0, y: 0, size: 360, hour: 9, minute: 0, arc: true });
+        c.style.setProperty('--min', 9 * 60 + 25);
+        return c;
+      },
+    },
+
+    calendar: {
+      make: (host) => Props.calendar(host, { x: 0, y: 30, w: 760, year: 2026, month: 12, marks: { 4: '初稿', 18: '上线' } }),
+    },
+
+    person: {
+      make: (host) => {
+        const p = Props.person(host, { x: 60, y: 60, h: 420, name: '新同事', look: 1 });
+        gsap.set(p.get('arm'), { y: -170 }); // 示例里把手露出来，看得到这个部位
+        return p;
+      },
+    },
   };
 })();

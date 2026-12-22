@@ -22,20 +22,26 @@
   }
 
   const Props = {
-    /** 表格文件。rows: [[列1, 列2, 列3], ...]；cols: 表头 */
-    sheet(parent, { x, y, w, title = '客户名单', file = 'xlsx', cols = ['姓名', '电话', '公司'], rows = [], iconName = 'file-spreadsheet' } = {}) {
+    /**
+     * 表格文件：文件名一行、表头一行、数据若干行。
+     * rows：[[列1, 列2, 列3], ...]；cols：表头
+     * big：true 时格子里的字放大到 30px、行高 72（要观众读格子里的内容时用；默认是界面小字，只看得出是一张表）
+     * 部位：'title' 文件名，'head' 表头行，'head:金额' 某一列的表头，
+     *   'row:1' 第 1 行数据（从 1 数），'cell:1:金额' 第 1 行“金额”那一格（改写、圈出、连线都用它）
+     */
+    sheet(parent, { x, y, w, title = '客户名单', file = 'xlsx', cols = ['姓名', '电话', '公司'], rows = [], iconName = 'file-spreadsheet', big = false } = {}) {
       rows.forEach((r, i) => {
         if (r.length !== cols.length) throw new Error(`[Props.sheet] 第 ${i + 1} 行有 ${r.length} 格，表头有 ${cols.length} 列：每行的格数要和表头一样`);
       });
       // 列宽：3 列沿用原来的比例；其他列数第一列略宽、其余等分
       const tpl = cols.length === 3 ? '' : `--sheet-cols: 1.3fr repeat(${cols.length - 1}, minmax(0, 1fr));`;
-      const el = html(`<div class="p-card p-sheet" style="${tpl}">
-        <div class="p-sheet-head">${icon(iconName)}<span class="p-sheet-title" data-cm-read>${title}</span><span class="p-sheet-file" data-cm-ui>${file}</span></div>
-        <div class="p-sheet-grid" data-cm-ui>
-          <div class="p-sheet-row is-head">${cols.map((c) => `<span>${c}</span>`).join('')}</div>
-          ${rows.map((r) => `<div class="p-sheet-row"><i class="sel"></i>${r.map((c, i) => `<span class="${i > 0 ? 'num' : ''}">${c}</span>`).join('')}</div>`).join('')}
+      const el = html(`<div class="p-card p-sheet${big ? ' is-big' : ''}" style="${tpl}">
+        <div class="p-sheet-head">${icon(iconName)}<span class="p-sheet-title" data-cm-read data-part="title">${title}</span><span class="p-sheet-file" data-cm-ui>${file}</span></div>
+        <div class="p-sheet-grid"${big ? '' : ' data-cm-ui'}>
+          <div class="p-sheet-row is-head" data-part="head">${cols.map((c) => `<span data-part="head:${c}">${c}</span>`).join('')}</div>
+          ${rows.map((r, k) => `<div class="p-sheet-row" data-part="row:${k + 1}"><i class="sel"></i>${r.map((c, i) => `<span class="p-sheet-cell${i > 0 ? ' num' : ''}"><span data-part="cell:${k + 1}:${cols[i]}">${c}</span></span>`).join('')}</div>`).join('')}
         </div></div>`);
-      return place(el, parent, { x, y, w });
+      return withParts(place(el, parent, { x, y, w }));
     },
 
     /** 浏览器 + 对话界面。brand: 应用名；logoColor: 应用标识色；url: 地址栏 */
@@ -87,7 +93,7 @@
       return el;
     },
 
-    /** 现场标注：结论写在物件旁边。tone: bad / good / mute */
+    /** 现场标注：结论写在物件旁边。tone: bad / good / warn / mute */
     note(parent, { x, y, text, tone = 'bad', iconName = null, size } = {}) {
       const el = html(`<div class="p-note is-${tone}" data-cm-read>${iconName ? icon(iconName) : ''}<span class="cm-mask"><span class="cm-mask-in">${text}</span></span></div>`);
       if (size) el.style.fontSize = size + 'px';
@@ -282,6 +288,113 @@
         <div class="p-ph-home" data-part="home"></div>
       </div>`);
       return withParts(place(el, parent, { x, y, w, h }));
+    },
+
+    /**
+     * 时间条（进度、额度、篇幅也能用）：一根从 0 到 max 的横条，标刻度，填到 value；上面可以排几块内容。
+     * 数值都用 CSS 变量存着，动它就行，不用自己算像素：
+     *   tl.to(bar, { '--v': 90, duration: 1.2 }, 时间)              填色推到 90
+     *   tl.to(bar.get('block:财务'), { '--a': 0, '--b': 10 }, 时间)   这一块移到、缩放到 0–10
+     * max、unit：满格是多少、单位（刻度写成“30 分钟”）；ticks：标哪几个刻度，默认只标两头
+     * value：填色一开始到哪（0 就是空的）；limit：约定的上限，超过它的那截填色变红，上限处立一根线
+     * blocks：[{ id: '财务', from: 0, to: 15, text: '财务汇报', tone: 'accent' }]；tone：accent / good / warn / bad / mute
+     * h：条的高度（默认 84）；块里的字要读得清，太窄的块不写字
+     * 部位：'track' 底条，'fill' 填色，'over' 超出上限的那截，'limit' 上限线，'tick:30' 刻度，'block:财务' 某一块
+     * bar.xOf(30)：刻度 30 在全景里的横坐标，要把别的东西对准某个刻度时用
+     */
+    timebar(parent, { x, y, w = 1200, h = 84, max = 60, unit = '分钟', ticks = null, value = 0, limit = null, blocks = [] } = {}) {
+      const marks = ticks || [0, max];
+      const wrong = [...marks, ...(limit != null ? [limit] : [])].find((k) => k < 0 || k > max);
+      if (wrong != null) throw new Error(`[Props.timebar] 刻度 ${wrong} 不在 0–${max} 里：调大 max，或改这个刻度`);
+      const ids = new Set();
+      blocks.forEach((b) => {
+        if (b.id == null || ids.has(b.id)) throw new Error(`[Props.timebar] blocks 每一块都要有自己的 id，不能重复：「${b.id}」`);
+        ids.add(b.id);
+        if (!(b.to > b.from)) throw new Error(`[Props.timebar] 「${b.id}」这一块的 to 要大于 from`);
+      });
+      const el = html(`<div class="p-timebar" style="--max:${max};--v:${value};--lim:${limit ?? max};--bar-h:${h}px">
+        <div class="p-tb-track" data-part="track"><i class="p-tb-fill" data-part="fill"></i>${limit != null ? '<i class="p-tb-over" data-part="over"></i>' : ''}</div>
+        ${blocks.map((b) => `<div class="p-tb-block is-${b.tone || 'accent'}" data-part="block:${b.id}" style="--a:${b.from};--b:${b.to}">${b.text ? `<span>${b.text}</span>` : ''}</div>`).join('')}
+        ${limit != null ? '<i class="p-tb-limit" data-part="limit"></i>' : ''}
+        ${marks.map((k) => `<span class="p-tb-tick" data-part="tick:${k}" style="--k:${k}"><i></i>${k}${unit ? ` ${unit}` : ''}</span>`).join('')}
+      </div>`);
+      const bar = withParts(place(el, parent, { x, y, w }));
+      bar.xOf = (v) => x + (v / max) * w;
+      return bar;
+    },
+
+    /**
+     * 钟：圆表盘，时针分针跟着一个数走。
+     * 走时间：tl.to(clock, { '--min': 9 * 60 + 90, duration: 1.2 }, 时间) ——从零点数起的分钟数，时针会自己跟上
+     * hour、minute：一开始几点几分；size：直径
+     * arc：true 时从开始的那一刻起，分针扫过的地方留下一片颜色（演“过去了多久”，最多一圈）；arcTone：accent / bad / good / warn
+     * 部位：'face' 表盘，'hour' 时针，'minute' 分针，'arc' 扫过的那片
+     */
+    clock(parent, { x, y, size = 280, hour = 9, minute = 0, arc = false, arcTone = 'accent' } = {}) {
+      const m = hour * 60 + minute;
+      const dots = Array.from({ length: 12 }, (_, i) => `<i class="p-ck-dot${i % 3 ? '' : ' is-main'}" style="--i:${i}"></i>`).join('');
+      const el = html(`<div class="p-clock" style="--min:${m};--from:${m};--size:${size}px">
+        <div class="p-ck-face" data-part="face">${arc ? `<div class="p-ck-arc is-${arcTone}" data-part="arc"></div>` : ''}${dots}</div>
+        <i class="p-ck-hour" data-part="hour"></i><i class="p-ck-minute" data-part="minute"></i><i class="p-ck-pin"></i>
+      </div>`);
+      return withParts(place(el, parent, { x, y, w: size, h: size }));
+    },
+
+    /**
+     * 月历：一个月一页，每天一格。
+     * year、month：哪年哪月（星期几自动排对，周一在最左）；title：默认“12 月”
+     * marks：{ 5: '交稿', 20: '上线' }：这几天格子里写字（最多 4 个字）
+     * 部位：'title' 月份，'grid' 日子区，'day:5' 5 号那一格，'mark:5' 5 号里写的字
+     * 一天天划过去：对 'day:1'、'day:2'……依次加动作；翻到下个月：旧的一页往上翻走，下面露出另一张 calendar
+     */
+    calendar(parent, { x, y, w = 760, year = 2026, month = 12, title = null, marks = {} } = {}) {
+      const days = new Date(year, month, 0).getDate();
+      const lead = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+      const bad = Object.keys(marks).find((d) => !(d >= 1 && d <= days));
+      if (bad != null) throw new Error(`[Props.calendar] ${year} 年 ${month} 月没有 ${bad} 号`);
+      const cell = (d) => `<div class="p-cal-day" data-part="day:${d}"><b>${d}</b>${marks[d] ? `<span data-part="mark:${d}">${marks[d]}</span>` : ''}</div>`;
+      const el = html(`<div class="p-calendar" style="--cw:${w}px">
+        <div class="p-cal-head"><span data-part="title">${title ?? `${month} 月`}</span><i></i><i></i></div>
+        <div class="p-cal-week" data-cm-ui>${['一', '二', '三', '四', '五', '六', '日'].map((d) => `<span>${d}</span>`).join('')}</div>
+        <div class="p-cal-grid" data-cm-ui data-part="grid">${'<i></i>'.repeat(lead)}${Array.from({ length: days }, (_, i) => cell(i + 1)).join('')}</div>
+      </div>`);
+      return withParts(place(el, parent, { x, y, w }));
+    },
+
+    /**
+     * 人（半身，正面）：台词里有人在做事、在听、在累的时候用；几个人并排时换 look 和 shirt 分得开。
+     * name：写在下面的名字或身份（用角色名，不用真人姓名）；h：高度（含名字）
+     * look：0–3 四种发型；shirt：衣服颜色 accent / good / warn / mute / ink
+     * 让人有反应，动它的部位（中心点已经设好，直接转、移就行）：
+     *   低下头（累了、看手机）：tl.to(p.get('head'), { y: 14, duration: 0.5 }, 时间)，同时 tl.to(p.get('face'), { y: 10, duration: 0.5 }, 时间)
+     *   闭眼、困了：tl.to(p.get('eyes'), { scaleY: 0.12, duration: 0.2 }, 时间)
+     *   举手：tl.to(p.get('arm'), { y: -190, duration: 0.45, ease: 'back.out(1.4)' }, 时间)，手一开始藏在下沿以下，看不见；人做得多大都写 -190，不用换算
+     *   转头看旁边：tl.to(p.get('face'), { x: 9, duration: 0.3 }, 时间)
+     * 部位：'head' 整个头，'face' 五官，'eyes' 眼睛，'body' 身体，'arm' 举起来的手，'name' 名字
+     */
+    person(parent, { x, y, h = 320, name = '', look = 0, shirt = 'accent' } = {}) {
+      const HAIR = [
+        '<path d="M56 74c-4-34 16-54 45-54s48 19 44 54c-6-14-14-21-20-26-16 9-42 11-58 6-5 5-9 11-11 20z"/>',
+        '<path d="M54 118c-10-60 8-98 46-98s57 38 47 98c-6 4-14 4-18 0 4-22 3-42-4-58-14 6-36 7-50 0-7 16-8 36-3 58-4 4-12 4-18 0z"/>',
+        '<path d="M57 70c-6-28 10-50 38-52 30-3 54 16 49 52-3-10-8-16-13-19-14-10-44-16-60-2-7 5-11 12-14 21z"/><circle cx="101" cy="14" r="15"/>',
+        '<path d="M57 66c0-28 18-44 44-44s43 16 43 44c-8-12-20-17-43-17s-36 5-44 17z"/>',
+      ];
+      const SKIN = ['#F2C9A8', '#EFC2A0', '#F5D0B2', '#E3B08A'];
+      const k = ((look % 4) + 4) % 4;
+      const el = html(`<div class="p-person is-${shirt}" style="--ph:${h}px">
+        <svg viewBox="0 0 200 224" aria-hidden="true">
+          <g class="p-ps-arm" data-part="arm"><rect x="149" y="262" width="34" height="190" rx="17" class="p-ps-shirt"/><circle cx="166" cy="254" r="19" fill="${SKIN[k]}"/></g>
+          <g data-part="body"><path fill="${SKIN[k]}" class="p-ps-neck" d="M84 112h32v40c-6 12-26 12-32 0z"/><path class="p-ps-shirt" d="M14 224c0-46 26-70 62-76l24 14 24-14c36 6 62 30 62 76z"/><path class="p-ps-collar" d="M76 148l24 30 24-30-24 14z"/></g>
+          <g class="p-ps-head" data-part="head"><rect x="58" y="34" width="84" height="98" rx="41" fill="${SKIN[k]}"/>
+            <g data-part="face"><g class="p-ps-eyes" data-part="eyes"><circle cx="84" cy="86" r="5"/><circle cx="116" cy="86" r="5"/></g><path class="p-ps-mouth" d="M90 108q10 7 20 0"/></g>
+            <g class="p-ps-hair is-${k}">${HAIR[k]}</g></g>
+        </svg>${name ? `<div class="p-ps-name" data-part="name">${name}</div>` : ''}
+      </div>`);
+      const p = withParts(place(el, parent, { x, y }));
+      // 眼睛绕自己的中线眯，头绕脖子根动（SVG 里的中心点要交给 gsap 记，用 CSS 设会算两遍、东西飞走）
+      gsap.set(p.get('eyes'), { svgOrigin: '100 86' });
+      gsap.set(p.get('head'), { svgOrigin: '100 138' });
+      return p;
     },
 
     /**

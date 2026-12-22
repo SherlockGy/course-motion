@@ -7,6 +7,7 @@
 // 维护的人加新检查：先在 CHECK_CODES 里归层（判断标准：有没有哪句台词会需要这种画面，想得出合理例子的归“可以拒”），
 // 可以拒的要给出放行办法并在提示里写出来；表里没有的代码，这里会直接报错
 import { launch, openProject, seek } from './browser.mjs';
+import { beatRange } from './part.mjs';
 
 // 透明度低于这个值视为“基本看不见”，所有检查都忽略；高于它的文字至少要检查有没有被画框切掉
 const FAINT = 0.1;
@@ -49,9 +50,16 @@ function probe(FAINT, READABLE, now) {
       const cs = getComputedStyle(e);
       if (cs.visibility === 'hidden' || cs.display === 'none') return 0;
       o *= parseFloat(cs.opacity);
+      // S.closeup 用滤镜把旁边的东西收走
+      const f = /opacity\(([\d.]+)(%?)\)/.exec(cs.filter);
+      if (f) o *= parseFloat(f[1]) / (f[2] ? 100 : 1);
     }
     return o;
   };
+
+  // 正在拍特写：被拍的那件东西（和它里面、外面的）伸出画框是正常的，不算被切掉
+  const shots = (window.CM?.state?.closeups || []).filter((c) => now >= c.from - 1e-6 && now <= c.to + 1e-6);
+  const inShot = (e) => shots.some((c) => c.els.some((s) => e.contains(s) || s.contains(e)));
 
   // 颜色的不透明度和亮度（计算样式里的颜色是 rgb() / rgba()）
   const colorAlpha = (c) => {
@@ -388,7 +396,7 @@ function probe(FAINT, READABLE, now) {
       // 整段在画框里；在画框里但压到底部字幕带；在声明过有意伸出画框的元素里
       inFrame: r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= H,
       inBand: r.bottom > subBand,
-      bleed: !!el.closest('[data-cm-bleed]'),
+      bleed: !!el.closest('[data-cm-bleed]') || (shots.length > 0 && inShot(el)),
       allow: allowOf(el, ['text_distorted', 'text_on_edge', 'text_too_brief']),
       // 和正在显示的字幕条（深色底那一块，不是整条字幕带）相交
       underSub: !!subRect && r.right > subRect.left && r.left < subRect.right && r.bottom > subRect.top && r.top < subRect.bottom,
@@ -415,6 +423,18 @@ function probe(FAINT, READABLE, now) {
     const iy = Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0));
     const frac = (ix * iy) / (r.width * r.height);
     if (frac <= 0.001 || frac >= 0.999) continue;
+    // 先被外层裁掉（滚动列表、窗口内容区），露出来的那块完整在画里：不是画框切的
+    let vis = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+    let masked = false;
+    for (let p = e.parentElement; p && p.id !== 'cm-scenes'; p = p.parentElement) {
+      const o = getComputedStyle(p);
+      if (o.overflowX === 'visible' && o.overflowY === 'visible') continue;
+      const q = p.getBoundingClientRect();
+      if (q.left <= 0 && q.top <= 0 && q.right >= W && q.bottom >= H) continue; // 整个画面大小的容器不算裁切
+      vis = { l: Math.max(vis.l, q.left), t: Math.max(vis.t, q.top), r: Math.min(vis.r, q.right), b: Math.min(vis.b, q.bottom) };
+      masked = true;
+    }
+    if (masked && (vis.r <= vis.l || vis.b <= vis.t || (vis.l >= -1 && vis.t >= -1 && vis.r <= W + 1 && vis.b <= H + 1))) continue;
     // 盖满整个画面的底板不算“跨画框的容器”，否则它里面的元素永远不报
     const coversFrame = r.left <= 0 && r.top <= 0 && r.right >= W && r.bottom >= H;
     if (!coversFrame) crossing.add(e);
@@ -423,7 +443,7 @@ function probe(FAINT, READABLE, now) {
     if ((frac < 0.1 && shown < 0.005 * W * H) || frac > 0.9) continue;
     if (r.width > 0.9 * W || r.height > 0.9 * H) continue; // 比画面还大，只能裁切
     if (r.width * r.height < 4000) continue;
-    if (e.closest('[data-cm-ui], [data-cm-bleed]')) continue; // 界面复刻内部、声明过有意出血的不报
+    if (e.closest('[data-cm-ui], [data-cm-bleed]') || inShot(e)) continue; // 界面复刻内部、声明过有意出血的、特写拍的那件不报
     if (hasOwnText(e)) continue; // 直接带字的由“文字出画”那一项报
     cand.push({ e, r, frac });
   }
@@ -450,6 +470,34 @@ function probe(FAINT, READABLE, now) {
     }
     return v;
   };
+  // ---------- 卡片、面板的下半截伸到字幕条底下 ----------
+  // 只看正在显示的字幕条；底边出画的、特写拍的那件不算。外层已经报了，里面的不再报
+  const underSubs = [];
+  if (subRect) {
+    const hit = [];
+    const offBottom = []; // 底边出画的大东西：它里面的也不算
+    for (const e of all) {
+      if (e instanceof SVGElement) continue; // 画线用的透明层不是一件东西
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || !paintsBox(e, cs)) continue;
+      const full = e.getBoundingClientRect();
+      const v = shownRect(e, full); // 被滚动区裁掉、看不见的部分不算
+      const r = { ...v, width: v.right - v.left, height: v.bottom - v.top };
+      if (r.width < 60 || r.height < 40) continue;
+      if (offBottom.some((o) => o.contains(e))) continue;
+      if (r.bottom > H - 10) offBottom.push(e);
+      if (r.bottom > H - 10) continue; // 底边已经出画：推近后的大窗口、铺到底的背景，字幕浮在上面是正常的
+      if (Math.min(r.bottom, subRect.bottom) - subRect.top < 8) continue;
+      if (Math.min(r.right, subRect.right) - Math.max(r.left, subRect.left) < 40 || r.top >= subRect.bottom) continue;
+      if (inShot(e) || e.matches('.cm-svg, .cm-spot') || visibleOpacity(e) < READABLE) continue;
+      hit.push({ e, r });
+    }
+    for (const h of hit) {
+      if (hit.some((o) => o.e !== h.e && o.e.contains(h.e))) continue;
+      underSubs.push({ id: idOf(h.e), desc: describe(h.e), over: Math.round(h.r.bottom - subRect.top), allow: allowOf(h.e, ['box_under_subtitle']), box: [Math.round(h.r.left), Math.round(h.r.top), Math.round(h.r.right), Math.round(h.r.bottom)] });
+    }
+  }
+
   // 小盒子：自带底色或边框、不大（宽不超过 520、高不超过 160）。上面的小盒子和下面的小盒子外框重叠，
   // 并且碰到或贴近（四分之一字高以内）下面那个盒子里的字，算压字。
   // 徽章压在卡片或标签的角上、离字远的不算；下面的盒子里没有字的不算（例如文件插进槽位）
@@ -573,6 +621,18 @@ function probe(FAINT, READABLE, now) {
     }
     probs.forEach((x) => lines.push({ id: `${idOf(svg)}-${x.kind}-${x.which || ''}`, code: 'link_detached', desc: L.name, v: x.off, what: x.what }));
   }
+  // S.circle 的圈：还套在目标上；目标已经看不见了，圈也要收掉
+  for (const svg of document.querySelectorAll('svg.cm-circle')) {
+    const C = svg.__cmCircle;
+    if (!C || visibleOpacity(svg) < FAINT) continue;
+    if ((parseFloat(getComputedStyle(C.path).strokeDashoffset) || 0) >= C.path.getTotalLength() - 0.5) continue; // 还没画出来
+    const name = `S.circle 圈出 ${describe(C.target)}`;
+    if (visibleOpacity(C.target) < FAINT) { lines.push({ id: `${idOf(svg)}-gone`, code: 'link_detached', desc: name, v: 0, what: '还留在画面上，圈住的东西已经看不见了' }); continue; }
+    const tr = C.target.getBoundingClientRect();
+    const now = toScr(svg, C.cx, C.cy);
+    const off = Math.hypot(now.x - (tr.left + tr.width / 2), now.y - (tr.top + tr.height / 2)) / ctmScale(svg);
+    if (off > 8) lines.push({ id: `${idOf(svg)}-circle`, code: 'link_detached', desc: name, v: Math.round(off), what: `没套住目标，偏了约 ${Math.round(off)}px（目标在画圈前后移动过）` });
+  }
   // S.tip 的提示气泡：尖端要落在目标的横向范围内、离目标边 gap 处
   for (const b of document.querySelectorAll('.cm-tip')) {
     const tp = b.__cmTip;
@@ -683,7 +743,21 @@ function probe(FAINT, READABLE, now) {
   }
   const content = cTop < cBottom ? [Math.round(cTop), Math.round(cBottom)] : null;
 
-  return { texts, cuts, overlaps, lines, content };
+  // ---------- 人物（Props.person）的脸被别的东西挡住 ----------
+  const faces = [];
+  for (const p of document.querySelectorAll('.p-person')) {
+    if (visibleOpacity(p) < READABLE) continue;
+    const pts = [...p.querySelectorAll('.p-ps-eyes circle, .p-ps-mouth')].map((e) => e.getBoundingClientRect()).map((q) => [(q.left + q.right) / 2, (q.top + q.bottom) / 2]);
+    const by = pts.filter(([x, y]) => x > 0 && x < W && y > 0 && y < H).map(([x, y]) => coverAt(p, x, y)).find(Boolean);
+    if (by) faces.push({ id: idOf(p), desc: describe(p), by: describe(by), allow: allowOf(p, ['face_covered']) });
+  }
+
+  // 这一刻镜头放大了几倍（1 = 全景）
+  const scene = [...document.querySelectorAll('.cm-scene')].find((e) => getComputedStyle(e).visibility !== 'hidden');
+  const cam = scene && scene.querySelector('.cm-camera');
+  const zoom = cam && cam.offsetWidth ? cam.getBoundingClientRect().width / cam.offsetWidth : 1;
+
+  return { zoom, faces, texts, cuts, underSubs, overlaps, lines, content };
 }
 
 // 把每个元素在各采样点的记录串起来：Map<id, [{i, t, x}]>，i 是采样序号
@@ -774,7 +848,7 @@ async function analyzeThumbs(frames, bg, P) {
   return res;
 }
 
-export async function checkProject(baseUrl, { step = 0.25 } = {}) {
+export async function checkProject(baseUrl, { step = 0.25, only = null } = {}) {
   const browser = await launch();
   const issues = [];
   const allowed = [];
@@ -800,6 +874,8 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
   try {
     const { page, info, errors } = await openProject(browser, baseUrl);
     codes = info.checkCodes;
+    // 只查其中几句时：采样、音效、场景覆盖都只看这一段
+    const part = only ? beatRange(info, only) : { from: 0, to: info.duration, ids: null, label: null };
     // 按时间放行：有一条同代码的放行把 [a, b] 整段盖住
     const timeAllow = (code, a, b) => (info.allows || []).find((x) => x.code === code && x.from != null && x.from <= a + 1e-6 && x.to >= b - 1e-6);
     const reportSpan = (code, a, b, msg) => {
@@ -815,7 +891,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
     const samples = [];
     const thumbs = [];
     const clip = { x: 0, y: 0, width: 1920, height: STILL_PIX.clipH };
-    for (let t = 0; t <= info.duration; t += step) {
+    for (let t = part.from; t <= part.to; t += step) {
       await seek(page, t);
       samples.push({ t, ...(await page.evaluate(probe, FAINT, READABLE, t)) });
       // 低分辨率灰度缩略图，用来判断画面是否长时间不变、构图是否偏移（只看字幕带以上）
@@ -956,7 +1032,9 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
         const final = readable[readable.length - 1].x;
         const need = final.chars / 5 + 0.5;
         const has = last - first + step;
-        if (has >= need || last >= info.duration - step) continue;
+        if (has >= need || last >= part.to - step) continue;
+        // 只查其中几句时，这一段开头就已经在屏上的字，之前停了多久不知道，不判太短
+        if (part.from > 0 && first <= part.from + 1e-6) continue;
 
         // 同样的文字在别的元素上已经停留够久（例如原件和飞行中的副本），不算太短
         const g = globalLife.get(final.text);
@@ -1034,10 +1112,34 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       }
     }
 
+    // 6a. 卡片、面板的下半截被字幕条压住。镜头慢慢推近时位置一直在变，也算；一闪而过的不算。同一件东西合成一条
+    for (const recs of tracks(samples, 'underSubs').values()) {
+      const long = (f) => runsOf(recs, f).filter((run) => span(run) >= 0.8);
+      const bad = long((r) => !r.x.allow.box_under_subtitle);
+      for (const run of long((r) => !!r.x.allow.box_under_subtitle)) {
+        allowed.push({ code: 'box_under_subtitle', t: +run.from.toFixed(2), reason: run.recs[0].x.allow.box_under_subtitle, msg: `${run.recs[0].x.desc} 在 ${range(run)}下半截被字幕条压住` });
+      }
+      if (!bad.length) continue;
+      const x = bad.flatMap((run) => run.recs).reduce((m, r) => (r.x.over > m.over ? r.x : m), bad[0].recs[0].x);
+      add('box_under_subtitle', bad[0].from, `${x.desc} 在 ${bad.map((run) => range(run).trim()).join('、')}下半截被字幕条压住，最多伸进去 ${x.over}px，那时位置 ${x.box.join(',')}。往上挪，或调镜头：S.focus 的 dy 给负数，看细节用 S.closeup（自动让开字幕）${hint('box_under_subtitle')}`);
+    }
+
+    // 6a-2. 人物的脸被挡住：卡片飞过一瞬不算
+    for (const recs of tracks(samples, 'faces').values()) {
+      const long = (f) => runsOf(recs, f).filter((run) => span(run) >= 0.8);
+      for (const run of long((r) => !!r.x.allow.face_covered)) {
+        allowed.push({ code: 'face_covered', t: +run.from.toFixed(2), reason: run.recs[0].x.allow.face_covered, msg: `${run.recs[0].x.desc} 的脸在 ${range(run)}被 ${run.recs[0].x.by} 挡住` });
+      }
+      const bad = long((r) => !r.x.allow.face_covered);
+      if (!bad.length) continue;
+      const by = [...new Set(bad.flatMap((run) => run.recs.map((r) => r.x.by)))].slice(0, 3).join('、');
+      add('face_covered', bad[0].from, `${bad[0].recs[0].x.desc} 的脸在 ${bad.map((run) => range(run).trim()).join('、')}被 ${by} 挡住。把挡住的东西挪到人旁边或胸口以下，或把人挪开${hint('face_covered')}`);
+    }
+
     // 6b. 连线：线头脱开元素、端点圆或箭头没贴在线头上、箭头朝向不对、线拐出锐角或发卡弯。
     // 过渡瞬间（元素压扁回弹、飞行途中）不报：同一问题持续不到 MIN_SPAN 的跳过
     const LINE_MSG = {
-      link_detached: (x, run) => `${x.desc} 在 ${range(run)}${x.what}。连线、提示气泡是按出现那一刻的位置算的，之后元素再动就会脱开：让元素先动完再出线或气泡，或在元素移动前把它们收掉（S.vanish，或 S.tip 的 until）`,
+      link_detached: (x, run) => `${x.desc} 在 ${range(run)}${x.what}。连线、提示气泡、圈是按出现那一刻的位置算的，之后元素再动就会脱开：让元素先动完再出线、气泡或圈，或在元素移动前把它们收掉（S.vanish，或 S.tip、S.circle 的 until）`,
       line_sharp_turn: (x, run) => `${x.desc} 在 ${range(run)}${x.what}，拐出了锐角或发卡弯。指向、说明、连接两件东西的线拐锐角是毛病：改用 S.connect（自动选边、拐角倒圆、拐弯超过 90° 时直接报错）。数据折线图的尖峰是数据本身，是正常的：S.allow('line_sharp_turn', { el: 这条线 }, '为哪句台词、为什么')`,
       line_end_offset: (x, run) => `${x.desc} 在 ${range(run)}${x.what}，端点没对齐。连线改用 S.connect(从, 到, { ends: ['dot', 'dot'] })，端点圆和箭头由引擎放在线头上`,
     };
@@ -1052,7 +1154,7 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
 
     // 7. 开场：前 1.5 秒内必须有可见主体（文字或道具），避免观众不知道在看什么
     const early = samples.filter((s) => s.t <= 1.5);
-    if (!early.some((s) => s.texts.some((x) => x.op >= READABLE))) reportSpan('opening_empty', 0, 1.5, `前 1.5 秒画面没有任何文字或道具文字，观众不知道在看什么${hint('opening_empty')}`);
+    if (part.from === 0 && !early.some((s) => s.texts.some((x) => x.op >= READABLE))) reportSpan('opening_empty', 0, 1.5, `前 1.5 秒画面没有任何文字或道具文字，观众不知道在看什么${hint('opening_empty')}`);
 
     // 8. 缩略图分析：长时间静止、构图重心偏移
     const th = await page.evaluate(analyzeThumbs, thumbs.map((x) => Buffer.from(x.buf).toString('base64')), Buffer.from(bgBuf).toString('base64'), STILL_PIX);
@@ -1121,10 +1223,10 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
       flushComp(t);
       if (o) comp = { from: t, ...o };
     });
-    flushComp(info.duration);
+    flushComp(part.to);
 
     // 9. 音效密度：任意 1 秒内超过 5 个音效标记会显得吵
-    const cues = info.cues;
+    const cues = info.cues.filter((c) => c.t >= part.from && c.t <= part.to);
     for (let i = 0; i < cues.length; i++) {
       const j = cues.findIndex((c) => c.t > cues[i].t + 1);
       const cnt = (j < 0 ? cues.length : j) - i;
@@ -1133,11 +1235,12 @@ export async function checkProject(baseUrl, { step = 0.25 } = {}) {
 
     // 10. 场景覆盖：台词时间里必须有场景在显示
     for (const b of info.beats) {
+      if (part.ids && !part.ids.includes(b.id)) continue;
       const covered = info.scenes.some((s) => s.start <= b.start && s.end >= b.end);
       if (!covered) add('beat_uncovered', b.start, `台词 ${b.id} 的时间段没有被任何场景完整覆盖`);
     }
 
-    return { info, issues, allowed, samples: samples.length };
+    return { info, issues, allowed, samples: samples.length, part, zoomMax: Math.max(...samples.map((s) => s.zoom)) };
   } finally {
     await browser.close();
   }

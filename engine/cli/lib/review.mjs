@@ -196,8 +196,9 @@ export function projectData(id, dir, library) {
 /**
  * 起审片页后 agent 发给用户的那段话：按工程现在的样子说页面上先看到什么。
  *   分镜待确认、还没有成片：先看分镜；成片是最新的：看成片；成片过时：实时画面，能切回旧成片对比；没渲染过：实时画面
+ *   only（例如 L03-L04）：先做了一小块，只请用户看这几句的风格和节奏
  */
-export function reviewMessage(dir, url) {
+export function reviewMessage(dir, url, only = null) {
   const designFile = path.join(dir, '设计说明.md');
   const state = exists(designFile) ? parseDesign(fs.readFileSync(designFile, 'utf8')).state : null;
   const vm = mtime(path.join(dir, VIDEO));
@@ -207,6 +208,8 @@ export function reviewMessage(dir, url) {
   let lines;
   if (!vm && state && /待确认/.test(state)) {
     lines = ['页面先显示分镜：每句要做到什么、参考的样片。', '有意见写在那句下面，点“记下”；同一句有几个方案的，点“选这个”选一个；没问题的句子点“这句可以”。'];
+  } else if (only) {
+    lines = [`先做了 ${only.replace('-', ' 到 ')} 这一小块，请先看风格、节奏、动作对不对，定下来我再照着做其余的。页面只放这几句（实时画面，没有声音），灰掉的还没做。`, onFrame];
   } else if (vm && !stale) lines = ['页面放的是成片，有声音。', onFrame];
   else if (vm) lines = ['页面放的是改过之后的样子（实时画面，没有声音）；点上面的“成片”能看改之前那版，来回对比。', onFrame];
   else lines = ['还没渲染，页面放的是现在的样子（实时画面，没有声音）。', onFrame];
@@ -279,8 +282,23 @@ const steps = (text) => String(text || '').replace(/(\d),(?=\d)/g, '$1').split(/
 function beatSeconds(dir) {
   try {
     const b = JSON.parse(fs.readFileSync(path.join(dir, 'beats.json'), 'utf8'));
-    return Object.fromEntries((b.beats || []).map((x) => [x.id, x.dur ?? String(x.text || '').length / (b.cps || 4.2)]));
+    return Object.fromEntries((b.beats || []).map((x) => [x.id, x.dur ?? Math.max(1.2, String(x.text || '').replace(/[\s，。、！？：；“”"',.!?]/g, '').length / 4.2)]));
   } catch { return {}; }
+}
+
+/**
+ * 该先做小样却没做：给 agent 一句提醒（cm still、整片的 cm check 和 cm render 打印），不用做时返回 null
+ *   只管照制作透镜做的工程（设计说明里写着分镜已确认）；短片（15 秒以内）、已经出过成片的不提醒
+ */
+export function sampleHint(dir, duration) {
+  const file = path.join(dir, '设计说明.md');
+  if (!exists(file) || duration <= 15 || exists(path.join(dir, VIDEO))) return null;
+  const text = fs.readFileSync(file, 'utf8');
+  if (!/^分镜状态[：:]\s*已确认/m.test(text)) return null;
+  const rendered = exists(path.join(dir, 'out')) && fs.readdirSync(path.join(dir, 'out')).some((f) => /^video-.+\.mp4$/.test(f));
+  if (!rendered) return '还没做小样：先只把最关键的两三句做到成片的样子（cm render <工程目录> --only L02-L03 --draft），定下样子和节奏再写其余句子。全写完再回头改，要多改几倍（制作透镜第 5 步）';
+  if (!/^小样状态[：:]\s*(已确认|自己先定)/m.test(text)) return '小样渲出来了，还没定：请用户看过点头（或用户说过你先定，就自己看过、改过一轮），再把“小样状态”写进设计说明（制作透镜第 5 步）';
+  return null;
 }
 
 /** 段落表“台词”格里写到的编号：L01、L03，或 L01–L03 这样的一段 */

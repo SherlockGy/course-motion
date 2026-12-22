@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startServer, SKILL_ROOT, ENGINE_ROOT } from './lib/server.mjs';
 import { mixAudio, voiceReport, MIX, DEFAULT_BGM, VOICE_TOLERANCE } from './lib/audio.mjs';
-import { loadLibrary, printList, printDetail, projectSource } from './lib/library.mjs';
+import { loadLibrary, printList, printDetail, projectSource, readPropDocs } from './lib/library.mjs';
 import { loadCheckCodes, printRules } from './lib/codes.mjs';
 import { runDoctor, printDoctor } from './lib/doctor.mjs';
 import { startDesk } from './lib/desk.mjs';
-import { isProject, parseFeedback, feedbackTodo, reviewMessage, designWarnings, FEEDBACK_FILE } from './lib/review.mjs';
+import { beatRange } from './lib/part.mjs';
+import { isProject, parseFeedback, feedbackTodo, reviewMessage, designWarnings, sampleHint, FEEDBACK_FILE } from './lib/review.mjs';
 
 // 要开浏览器的模块（依赖 puppeteer-core）用到时才引入：依赖还没装好时，doctor、rules、lib、new、sfx 仍能用
 let launch, openProject, renderVideo, projectFingerprint, run, makeSheet, makeStill, makeMarked, defaultTimes, checkProject;
@@ -37,25 +38,30 @@ function printHelp() {
                                            查动效库：列出标本和组合示例，可按形状、载体、关键词筛
   cm lib <id>                              看一项的详情：亮点、角色、调用写法、适用与不适用、样片位置
   cm desk [--port 5174]                    审片台：浏览器里看库里全部资产（动效样片、道具、音效、主题色）和维护提示，只读
-  cm desk <工程目录> [--port 5174]          审片：给用户看这个视频（成片或实时画面），按台词在画面上标意见；
-                                           用户点“交给 agent”后意见追加到 <工程目录>/审片意见.md
+  cm desk <工程目录> [--only L03-L04] [--port 5174]
+                                           审片：给用户看这个视频（成片或实时画面），按台词在画面上标意见；
+                                           用户点“交给 agent”后意见追加到 <工程目录>/审片意见.md；
+                                           --only 只请用户看这几句（先做一小块时用）
   cm feedback <工程目录> [--all]            读用户最近交的审片意见（--all 读全部），画面上的每条意见导出一张位置图：
                                            那一刻的画面，红圈是用户点的位置
   cm new <工程目录> --from <id>            从标本示范或组合示例复制出一个新工程（只复制，不改库里的东西）
                                            空白起步用 --from _blank；旧写法 --template <模板名> 仍可用
   cm preview <工程目录> [--port 5173]       本地预览，浏览器打开后可拖动时间轴
+  cm props [名字]                          列出全部道具（表格、对话窗口、手机、时间条、人……）；带名字看它的参数、部位和怎么让它变
   cm sfx                                   列出音效类型、铺底音乐和 bgm-dip 让位规则
   cm info <工程目录>                        打印节拍（含配音实际时长）、场景、音效标记、有意静止和版式声明
   cm still <工程目录> --at <秒> [-o 文件]   导出单帧
-  cm sheet <工程目录> [--every 秒] [--from 秒 --to 秒] [--cols 4] [-o 文件]
+  cm sheet <工程目录> [--only L03-L04] [--every 秒] [--from 秒 --to 秒] [--cols 4] [-o 文件]
                                            导出帧条（默认每句台词取三个时刻；文件名自动加序号，不覆盖上一轮）
   cm sheet <视频文件> [--every 秒] [--from 秒 --to 秒] [--cols 4] [-o 文件]
                                            看没有工程的成片：按时间均匀抽帧（默认不超过 30 帧，最多 60 帧），
                                            列出画面长时间不动的段落；帧条默认放在视频旁边
-  cm check <工程目录> [--step 0.25]         机检：字号（含被动作指着的界面字）、密度、出画、停留时长、压字、骑线、倾斜、构图偏移、
+  cm check <工程目录> [--only L03-L04] [--step 0.25]
+                                           机检：（--only 只查这几句，先做一小块时用）
+                                           字号（含被动作指着的界面字）、密度、出画、停留时长、压字、骑线、倾斜、构图偏移、
                                            长时间静止、音效密度、配音文件。错误必须修；提醒要么改掉，要么剧本确实需要时
                                            用 S.allow(代码, 范围, '为哪句台词、为什么') 放行，放行的项和理由单独列出
-  cm render <工程目录> [--from 秒 --to 秒] [--fps 60] [--draft] [--no-audio] [--bgm 名称|文件|none]
+  cm render <工程目录> [--only L03-L04] [--from 秒 --to 秒] [--fps 60] [--draft] [--no-audio] [--bgm 名称|文件|none]
             [--workers 数量] [-o 成片路径] [--work-dir 目录] [--fresh] [--min-free MB]
                                            渲染视频（含音效与铺底音乐），输出到 <工程目录>/out/
                                            中断后重跑同样的命令会接着渲（工程改过则从头渲；--fresh 强制从头）
@@ -270,10 +276,17 @@ async function main() {
       console.error(`不是视频工程（要有 index.html 和 beats.json）：${proj}`);
       process.exit(1);
     }
+    // 只请用户看其中几句：先按 beats.json 核对编号，写错了当场说，不等用户打开页面才发现
+    let part = null;
+    if (proj && args.only) {
+      const raw = JSON.parse(fs.readFileSync(path.join(proj, 'beats.json'), 'utf8'));
+      const beats = Array.isArray(raw) ? raw : raw.beats || [];
+      part = beatRange({ beats }, args.only).label;
+    }
     // 审片地址，和照抄给用户的那段话；用户交了意见后怎么读
     const reviewLine = (base, id) => {
-      const u = `${base}/review.html?p=${id}`;
-      const msg = reviewMessage(proj, u).split('\n').map((l) => '  ' + l).join('\n');
+      const u = `${base}/review.html?p=${id}${part ? `&only=${part}` : ''}`;
+      const msg = reviewMessage(proj, u, part).split('\n').map((l) => '  ' + l).join('\n');
       // 分镜里没想完、或会让用户看糊涂的地方，先告诉 agent
       const warn = designWarnings(proj).map((w) => `先改：${w}\n`).join('');
       return `${warn}审片地址：${u}\n发给用户（照抄，口气可以改）：\n${msg}\n用户说看完了：bin/cm feedback ${shellArg(proj)}（意见在 ${path.join(proj, FEEDBACK_FILE)}）`;
@@ -310,6 +323,21 @@ async function main() {
     if (!fs.existsSync(path.join(ENGINE_ROOT, 'node_modules/gsap/dist/gsap.min.js'))) {
       console.error('提醒：引擎依赖还没装，“道具”“主题色”两页会画不出来。先跑 bin/cm doctor，按它说的装好再刷新页面');
     }
+    return;
+  }
+
+  // 道具：说明取自 props/office.js 每个道具上面的注释，不另写一份
+  if (cmd === 'props') {
+    const { docs } = readPropDocs();
+    const name = args._[0];
+    if (name) {
+      if (!docs[name] || name === 'part') { console.error(`没有道具「${name}」。现有：${Object.keys(docs).filter((k) => k !== 'part').join('、')}`); process.exit(1); }
+      console.log(`Props.${name}\n${docs[name]}\n\n参数的默认值看 props/office.js 里的 ${name}(…)`);
+      return;
+    }
+    console.log('道具（现成的物件，在 scene.js 里用 Props.名字(S.camera, { … }) 建）：');
+    for (const [k, d] of Object.entries(docs)) if (k !== 'part') console.log(`  ${k.padEnd(10)} ${d.split('\n')[0]}`);
+    console.log('\n看一个道具的参数、部位和怎么让它变：cm props <名字>\n没有合适的：在自己的 scene.js 里写 DOM 搭一个');
     return;
   }
 
@@ -418,17 +446,21 @@ async function main() {
       const file = out(`still-${t.toFixed(2)}.png`);
       await makeStill(url, t, file);
       console.log('已导出：' + file);
+      // 要提醒时才去读时长（多开一次浏览器）
+      const hint = sampleHint(dir, Infinity) && sampleHint(dir, (await getInfo(url)).duration);
+      if (hint) console.log('下一步：' + hint);
     });
   }
 
   if (cmd === 'sheet') {
     return withServer(dir, async (url) => {
       const info = await getInfo(url);
-      const from = args.from != null ? parseFloat(args.from) : undefined;
-      const to = args.to != null ? parseFloat(args.to) : undefined;
+      const part = args.only ? beatRange(info, args.only) : null;
+      const from = part ? part.from : args.from != null ? parseFloat(args.from) : undefined;
+      const to = part ? part.to : args.to != null ? parseFloat(args.to) : undefined;
       let times = defaultTimes({ ...info, from, to }, args.every ? parseFloat(args.every) : null);
       if (from != null || to != null) times = times.filter((t) => t >= (from ?? 0) && t <= (to ?? info.duration));
-      const name = args.every ? `sheet-${from ?? 0}-${to ?? 'end'}-every${args.every}.png` : 'sheet.png';
+      const name = part ? `sheet-${part.label}${args.every ? `-every${args.every}` : ''}.png` : args.every ? `sheet-${from ?? 0}-${to ?? 'end'}-every${args.every}.png` : 'sheet.png';
       const file = args.o ? withParent(path.resolve(args.o)) : numbered(path.join(dir, 'out', name));
       await makeSheet(url, times, file, { cols: +(args.cols || 4), title: `${path.basename(dir)} · ${times.length} 帧 · 总长 ${info.duration.toFixed(1)}s` });
       console.log(`已导出帧条（${times.length} 帧）：${file}`);
@@ -437,11 +469,12 @@ async function main() {
 
   if (cmd === 'check') {
     return withServer(dir, async (url) => {
-      const { issues, allowed, samples, info } = await checkProject(url, { step: parseFloat(args.step || '0.25') });
-      issues.push(...voiceIssues(info, await voiceReport(info.beats, dir)));
+      const { issues, allowed, samples, info, part, zoomMax } = await checkProject(url, { step: parseFloat(args.step || '0.25'), only: args.only });
+      const beats = part.ids ? info.beats.filter((b) => part.ids.includes(b.id)) : info.beats;
+      issues.push(...voiceIssues(info, await voiceReport(beats, dir)));
       const errs = issues.filter((i) => i.level === 'error');
       const warns = issues.filter((i) => i.level === 'warn');
-      console.log(`机检完成：采样 ${samples} 次，错误 ${errs.length} 个，提醒 ${warns.length} 个，写了理由放行 ${allowed.length} 个`);
+      console.log(`机检完成${part.label ? `（只查了 ${part.label}，其余句子没查）` : ''}：采样 ${samples} 次，错误 ${errs.length} 个，提醒 ${warns.length} 个，写了理由放行 ${allowed.length} 个`);
       for (const i of [...errs, ...warns]) console.log(`  [${i.level === 'error' ? '错误' : '提醒'}] ${i.t == null ? '' : i.t.toFixed(2) + 's '}${i.code}：${i.msg}`);
 
       // 放行的提醒和有意版式声明单独列出，交付时给人看理由
@@ -460,6 +493,12 @@ async function main() {
         console.log(`\n有意版式和静止声明（${decl.length} 条，涉及的提醒不再报）：`);
         n.forEach((k, x) => console.log(k > 1 ? `${x} ×${k}` : x));
       }
+      const hint = part.label ? null : sampleHint(dir, info.duration);
+      if (hint) console.log('\n先改：' + hint);
+      // 整片一个景别：只提示，不算提醒。有的片子确实不用推近
+      if (!part.label && info.duration > 15 && zoomMax < 1.3) {
+        console.log(`\n看一眼镜头：整片都是全景，最多只放大到 ${zoomMax.toFixed(2)} 倍。对照分镜，哪几句讲的是某一处（一个数、一行字、一个人的反应），用 S.closeup 推到跟前，讲完拉回来；一句都没有就不用管`);
+      }
       fs.writeFileSync(path.join(dir, 'out', 'check.json'), JSON.stringify(issues, null, 2));
       fs.writeFileSync(path.join(dir, 'out', 'check-allowed.json'), JSON.stringify(allowed, null, 2));
       if (errs.length) process.exitCode = 2;
@@ -471,12 +510,15 @@ async function main() {
       const info = await getInfo(url);
       const draft = !!args.draft;
       const fps = +(args.fps || (draft ? 30 : 60));
-      const from = args.from != null ? parseFloat(args.from) : 0;
-      const to = args.to != null ? parseFloat(args.to) : info.duration;
-      const tag = from > 0 || to < info.duration ? `-${from}-${to}` : '';
+      const part = args.only ? beatRange(info, args.only) : null;
+      const from = part ? part.from : args.from != null ? parseFloat(args.from) : 0;
+      const to = part ? part.to : args.to != null ? parseFloat(args.to) : info.duration;
+      const tag = part ? `-${part.label}` : from > 0 || to < info.duration ? `-${from}-${to}` : '';
       const noAudio = !!args['no-audio'];
       const final = out(noAudio ? `video${tag}.silent.mp4` : `video${tag}.mp4`);
       const quality = draft ? 24 : 16;
+      const hint = tag ? null : sampleHint(dir, info.duration);
+      if (hint) console.warn('提醒：' + hint);
 
       // 0. 配音文件预检：缺文件在渲染前就停下，写明缺哪个、应该放在哪
       if (!noAudio) {

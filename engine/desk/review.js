@@ -21,6 +21,10 @@
   const id = new URLSearchParams(location.search).get('p') || '';
   const KEY = 'cm-review:' + id; // 草稿存在浏览器里的键
 
+  // 只看其中几句（agent 先做了一小块给用户看）：地址里的 only=L03-L04；读到台词时间后算出 part { from, to, ids }
+  const only = new URLSearchParams(location.search).get('only') || '';
+  let part = null;
+
   let P = null; // 工程数据
   let info = null; // 工程页面的 __cm.info()：台词、时长
   let mode = 'live';
@@ -132,6 +136,9 @@
   function play() {
     if (playing) return;
     if (t >= duration() - 0.05) setT(0);
+    // 只看一小块：停在这块末尾时再点播放，从这块开头重放
+    if (part && Math.abs(t - part.to) < 0.1) setT(part.from);
+    stopAt = part && t < part.to ? part.to : null;
     playing = true;
     if (!note.value.trim()) setAnchor(null);
     if (mode === 'video') vid.play().catch((e) => { console.error(`${logPrefix} 成片播放失败：${e.message}`); playing = false; });
@@ -142,6 +149,7 @@
     clock = null;
     if (mode === 'video') vid.pause();
   }
+  let stopAt = null; // 这次播放到哪一刻自己停（只看一小块时）
   const toggle = () => (playing ? pause() : play());
   vid.addEventListener('ended', () => { playing = false; });
 
@@ -169,6 +177,7 @@
       seekLive(t);
     }
     if (mode === 'video') t = vid.currentTime;
+    if (playing && stopAt != null && t >= stopAt) { pause(); setT(stopAt - 0.02); }
     $('tm').textContent = `${fmt(t)} / ${fmt(duration())} s`;
     $('ctrl').querySelector('[data-a="play"]').textContent = playing ? '❚❚' : '▶';
     frame.classList.toggle('paused', !playing);
@@ -198,7 +207,7 @@
     const el = $('tlin');
     if (!d) return;
     const has = new Set(draft.items.map((i) => i.beat));
-    const segs = beats().map((b) => `<div class="rv-seg${b.id === lastBeat ? ' on' : ''}${draft.ok.includes(b.id) ? ' ok' : ''}${has.has(b.id) ? ' has' : ''}" data-t="${b.start}" style="left:${(b.start / d) * 100}%;width:calc(${((b.end - b.start) / d) * 100}% - 2px)" title="${esc(b.id + ' ' + b.text)}"><b>${esc(b.id)}</b>${esc(b.text)}</div>`).join('');
+    const segs = beats().map((b) => `<div class="rv-seg${b.id === lastBeat ? ' on' : ''}${draft.ok.includes(b.id) ? ' ok' : ''}${has.has(b.id) ? ' has' : ''}${part && !part.ids.includes(b.id) ? ' off' : ''}" data-t="${b.start}" style="left:${(b.start / d) * 100}%;width:calc(${((b.end - b.start) / d) * 100}% - 2px)" title="${esc(b.id + ' ' + b.text)}"><b>${esc(b.id)}</b>${esc(b.text)}</div>`).join('');
     const dots = sorted().filter((i) => i.on !== 'board').map((i) => `<div class="rv-dot" style="left:${(i.t / d) * 100}%" title="${esc(fmt(i.t) + ' 秒：' + i.text)}"></div>`).join('');
     const olds = lastItems().filter((i) => i.on !== 'board').map((i) => `<div class="rv-dot old" style="left:${(oldT(i) / d) * 100}%" title="${esc('上次 ' + i.n + '：' + i.text)}"></div>`).join('');
     el.innerHTML = segs + olds + dots + '<div class="rv-head"></div>';
@@ -794,7 +803,15 @@
       live.src = P.page;
     });
   }
+  // 'L03-L04' → 这几句的时间段；台词对不上（改过台词）就当没写，照常看整片
+  function partOf(text) {
+    const bs = beats();
+    const [a, b = a] = String(text).split('-').map((x) => bs.findIndex((k) => k.id === x));
+    if (!text || a < 0 || b < a) return null;
+    return { from: a === 0 ? 0 : bs[a].start, to: b === bs.length - 1 ? duration() : bs[b + 1].start, ids: bs.slice(a, b + 1).map((k) => k.id) };
+  }
   function notices() {
+    if (part) return banner(`这次先看 ${esc(only.replace('-', ' 到 '))} 这一小块：看风格、节奏、动作对不对，定下来再做其余的。灰掉的句子还没做，不用看`, 'info');
     const st = P.design && P.design.state;
     const draftBoard = st && /待确认/.test(st);
     if (!P.video) {
@@ -845,12 +862,14 @@
       banner(`工程页面打不开，读不到台词时间：${esc(e.message)}。多半是 scene.js 出错了，告诉 agent 先修好再刷新${P.video ? '；成片照样能看' : ''}`, 'err');
     }
     const h = /#t=([\d.]+)/.exec(location.hash);
-    setT(h ? +h[1] : 0);
+    part = partOf(only);
+    if (part) notices();
+    setT(h ? +h[1] : part ? part.from : 0);
     drawTimeline();
     const hasBoard = !!(P.design && P.design.rows.length);
     $('view').hidden = !hasBoard;
     const st = (P.design && P.design.state) || '';
-    setView(hasBoard && (/[#&]board/.test(location.hash) || (!P.video && !/已确认/.test(st) && !h)) ? 'board' : 'stage');
+    setView(hasBoard && (/[#&]board/.test(location.hash) || (!P.video && !/已确认/.test(st) && !h && !part)) ? 'board' : 'stage');
     drawRecheck();
     requestAnimationFrame(tick);
     setInterval(checkUpdate, 4000);

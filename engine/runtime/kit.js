@@ -10,7 +10,7 @@
   // x / y 是元素不带自身变换时左上角在镜头层里的位置，按实际外接框量出来，不依赖 style.left/top，
   // 所以非绝对定位的元素也能算对。
   // dx / dy 是 kit 累计的位移，s 是 kit 设置过的缩放，都从初始状态开始：构建时读到的 GSAP 值是“代码执行到这一行”的状态，
-  // 不是时间线播到这一刻的状态，不能用。作者另外用 GSAP 动过 x / y / scale 时，把 el._p 置空或手动给出
+  // 不是时间线播到这一刻的状态，不能用。作者另外用 GSAP 动过 x / y / scale 的，由 settle 从时间线上读回来
   const posOf = (el, S) => {
     if (!el._p) {
       // 暂时去掉元素自身的变换来量布局位置；GSAP 的变换值缓存在 el._gsap 里，不受影响
@@ -23,6 +23,30 @@
     return el._p;
   };
 
+  // 到 at 这一刻，作者自己写的 tl.to / fromTo 把元素移到了哪、缩放到多少：从时间线上读，记进 _p。
+  // 每个方向只认 at 之前最后结束的那一段；值写成 '+=50'、'105%'、函数的，或 from、关键帧、来回重复的，读不出终点，保持 kit 记的
+  function settle(el, S, tl, at) {
+    const st = posOf(el, S);
+    const last = {};
+    for (const tw of tl.getTweensOf(el)) {
+      const v = tw.vars;
+      if (v.runBackwards || v.keyframes || v.repeat) continue;
+      let begin = tw.startTime();
+      for (let p = tw.parent; p && p !== tl; p = p.parent) begin += p.startTime();
+      const end = begin + tw.duration();
+      if (end > at + 1e-3) continue;
+      const tail = Array.isArray(v.motionPath?.path) ? v.motionPath.path[v.motionPath.path.length - 1] : null;
+      const to = { x: tail ? tail.x : v.x, y: tail ? tail.y : v.y, s: v.scale };
+      for (const k of ['x', 'y', 's']) {
+        if (typeof to[k] === 'number' && (!last[k] || end >= last[k].end)) last[k] = { end, v: to[k] };
+      }
+    }
+    if (last.x) st.dx = last.x.v;
+    if (last.y) st.dy = last.y.v;
+    if (last.s) st.s = last.s.v;
+    return st;
+  }
+
   // 飞行物如果是没定位的块元素，宽度会撑满整行，按中心算出的落点明显偏掉：直接报错说明原因
   function assertMovable(el, w, name) {
     const pos = getComputedStyle(el).position;
@@ -34,13 +58,123 @@
   // 动作指着一段字之后，这段字还要读得清的时长（秒）：给观众读的时间
   const READ_HOLD = 1.0;
 
+  // 元素被 kit 移动过之后停在哪：构建时页面上量到的是它还没动的位置，要加上 kit 记下的位移。
+  // 元素自己、它外面的容器被 S.fly 这类动作移过都算；作者另外用 GSAP 移动的 kit 不知道，由机检报 link_detached
+  function rectNow(el, S) {
+    const r = CM.rectOf(el, S.camera);
+    let dx = 0;
+    let dy = 0;
+    for (let e = el; e && e !== S.camera; e = e.parentElement) {
+      if (!e._p) continue;
+      dx += e._p.dx - (parseFloat(gsap.getProperty(e, 'x')) || 0);
+      dy += e._p.dy - (parseFloat(gsap.getProperty(e, 'y')) || 0);
+    }
+    return { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h, cx: r.cx + dx, cy: r.cy + dy };
+  }
+
   // 目标可以是元素（取中心或指定锚点）或 {x, y}
   function pointOf(S, target, anchor = [0.5, 0.5]) {
     if (target && typeof target === 'object' && !(target instanceof Element) && 'x' in target) return target;
     const el = typeof target === 'string' ? S.$(target) : target;
-    const r = CM.rectOf(el, S.camera);
+    const r = rectNow(el, S);
     return { x: r.x + r.w * anchor[0], y: r.y + r.h * anchor[1] };
   }
+
+  // ================= 特写 =================
+  // 自己画出一块的东西：有底色、边框、阴影，或是图
+  const paints = (e) => {
+    if (/^(img|video|canvas|svg)$/i.test(e.tagName)) return true;
+    const cs = getComputedStyle(e);
+    const solid = (c) => c && c !== 'transparent' && !/,\s*0\)$/.test(c);
+    return solid(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none');
+  };
+  // 算一整件东西：自己画出一块的，或一个道具（有 .get 取部位，例如时间条由底条、刻度、几块内容拼成）
+  const isThing = (e) => paints(e) || typeof e.get === 'function';
+  // 推近后会露出半截的邻居：不含被拍的东西和它所在的那一件；整个在画外的不管（它可能正要进来）
+  function neighbours(root, subject, keep, onFrame) {
+    const out = [];
+    for (const e of root.children) {
+      if (keep.some((k) => k === e || k.contains(e))) continue;
+      if (e.matches('.cm-svg, .p-cursor, .p-ripple, .cm-spot, script, style')) continue;
+      if (e.contains(subject)) {
+        // 只是分组用的外层：继续往里找；自己就是一张卡片、一个道具：它是被拍的那件东西，里面不收
+        if (!isThing(e)) out.push(...neighbours(e, subject, keep, onFrame));
+        continue;
+      }
+      if (keep.some((k) => e.contains(k))) continue;
+      // 道具（人物、时间条）算一整件，一起收；拆开收会剩半张脸
+      const alone = isThing(e) || !e.children.length || Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.nodeValue.trim());
+      if (alone ? onFrame(e) : false) out.push(e);
+      else if (!alone) out.push(...neighbours(e, subject, keep, onFrame));
+    }
+    return out;
+  }
+
+  CM.extend((S, tl, sc) => {
+    const core = { focus: S.focus, wide: S.wide };
+    let shot = null; // 正在拍的特写 { hidden, rec }
+    // 镜头离开特写：收走的邻居放回来；still 里的下一个特写还要收，接着藏
+    const leave = (at, dur, still = []) => {
+      if (!shot) return;
+      const back = shot.hidden.filter((e) => !still.includes(e));
+      if (back.length) tl.to(back, { filter: 'opacity(1)', duration: Math.max(0.01, dur * 0.7), ease: 'power1.inOut' }, at + dur * 0.3);
+      shot.rec.to = sc.start + at + dur;
+      shot = null;
+    };
+    return {
+      focus(target, o = {}) { leave(o.at ?? 0, o.dur ?? 1.1); return core.focus(target, o); },
+      wide(o = {}) { leave(o.at ?? 0, o.dur ?? 1.0); return core.wide(o); },
+
+      /**
+       * 特写：把镜头推到一件东西跟前，让它占满画面的大半。倍数、镜头中心自动算，字幕带留出来；
+       * 旁边会被画框切成半截的东西自动收走，镜头离开时放回来。讲细节、讲“就是这一处”时用它，不用自己算倍数。
+       * target：要看清的那一处；frame：连着它一起框进来的东西（例如整张卡片），不给就只框 target
+       * fill：占画面多宽（0.3–0.9，默认 0.5）；max：最多放大几倍（默认 2.8）
+       * until：到这个时间拉回全景；不给就一直停在特写，直到下一次 S.closeup、S.focus 或 S.wide
+       * keep：旁边哪几件不要收走（例如马上要从边上飞进来的）
+       * 目标要先停稳再拍。返回推到位的时间
+       */
+      closeup(target, { frame = null, fill = 0.5, max = 2.8, at = 0, dur = 0.9, until = null, keep = [], ease = 'power3.inOut', sfx = null } = {}) {
+        const el = typeof target === 'string' ? S.$(target) : target;
+        const box = typeof frame === 'string' ? S.$(frame) : frame || el;
+        if (!(el instanceof Element)) throw new Error('[cm] S.closeup 找不到目标：' + target);
+
+        // 字幕带以上能用的一块：上边 54，下边 930
+        const [top, bottom] = [54, 930];
+        const mid = (top + bottom) / 2;
+        const r = rectNow(box, S);
+        const f = Math.max(0.3, Math.min(0.9, fill));
+        const scale = Math.max(1, Math.min(max, (f * CM.W) / r.w, (Math.min(0.92, f + 0.25) * (bottom - top)) / r.h));
+        core.focus({ x: r.cx, y: r.cy }, { scale, at, dur, ease, dy: mid - CM.H / 2, sfx });
+
+        const onFrame = (e) => {
+          const q = rectNow(e, S);
+          if (q.w < 2 || q.h < 2) return false;
+          const L = CM.W / 2 + (q.x - r.cx) * scale;
+          const T = mid + (q.y - r.cy) * scale;
+          const R = L + q.w * scale;
+          const B = T + q.h * scale;
+          const seen = R > 0 && L < CM.W && B > 0 && T < CM.H;
+          return seen && (L < 0 || R > CM.W || T < 0 || B > CM.H);
+        };
+        const keeps = (Array.isArray(keep) ? keep : [keep]).map((k) => (typeof k === 'string' ? S.$(k) : k)).filter(Boolean);
+        const hidden = neighbours(S.camera, box, keeps, onFrame);
+        const already = shot ? shot.hidden : [];
+        leave(at, dur, hidden);
+        // 用滤镜收，不动透明度：不和这些东西自己的出场、退场打架
+        const fresh = hidden.filter((e) => !already.includes(e));
+        if (fresh.length) tl.fromTo(fresh, { filter: 'opacity(1)' }, { filter: 'opacity(0)', duration: dur * 0.6, ease: 'power1.inOut', immediateRender: false }, at);
+        // 被拍的那一整件：目标外面最外一层算一整件的东西（例如整张卡片、整个道具）
+        let body = box;
+        for (let p = box.parentElement; p && p !== S.camera; p = p.parentElement) if (isThing(p)) body = p;
+        const rec = { els: [body], from: sc.start + at, to: Infinity };
+        CM.state.closeups.push(rec);
+        shot = { hidden, rec };
+        if (until != null) S.wide({ at: until });
+        return at + dur;
+      },
+    };
+  });
 
   CM.extend((S, tl) => ({
     /** 光标移动到目标。光标尖端对准目标点 */
@@ -73,11 +207,12 @@
 
     /**
      * 物件沿弧线飞到目标：物件中心对准目标点。arc：弧高（负值向上拱）。
-     * land：落地时顺着落地方向压扁再弹回（不倾斜）。scale：飞行中同时缩放，缩放中心固定为物件中心
+     * land：落地时顺着落地方向压扁再弹回（不倾斜）。scale：飞行中同时缩放，缩放中心固定为物件中心。
+     * 物件之前自己用 tl.to 改过 x / y 的，从它停下的地方起飞；所以先写前面的移动，再写 S.fly
      */
     fly(el, target, { at = 0, dur = 1.0, arc = -160, ease = 'power2.inOut', anchor = [0.5, 0.5], land = true, sfx = 'whoosh', landSfx = null, scale = null } = {}) {
       const p = pointOf(S, target, anchor);
-      const st = posOf(el, S);
+      const st = settle(el, S, tl, at);
       const w = el.offsetWidth ?? el.getBoundingClientRect().width;
       const h = el.offsetHeight ?? el.getBoundingClientRect().height;
       assertMovable(el, w, 'fly');
@@ -296,18 +431,20 @@
       const t1 = at + (strike ? 0.2 : 0);
       if (strike) S.strike(old, { at, dur: 0.22, reason: '改写：划掉旧内容' });
       if (el.classList.contains('cm-fx')) tl.to(el, { '--mk-o': 0, duration: 0.3, ease: 'power1.inOut' }, t1);
-      tl.to(old, { opacity: 0, y: -10, duration: 0.3, ease: 'power2.in' }, t1);
-      S.enter(nu, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, t1 + 0.12);
-      if (mark) S.mark(nu, { at: t1 + 0.25, tone });
-      if (sfx) S.cue(t1 + 0.12, sfx);
+      // 旧字先走干净，新字再来：两层字叠着，哪一层都读不清
+      tl.to(old, { opacity: 0, y: -10, duration: 0.18, ease: 'power1.in' }, t1);
+      S.enter(nu, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, t1 + 0.18);
+      if (mark) S.mark(nu, { at: t1 + 0.3, tone });
+      if (sfx) S.cue(t1 + 0.18, sfx);
       return t1 + 0.67;
     },
 
     /**
      * 印章：盖在目标（文档、卡片）上。从放大、透明的状态压下来，落定时目标轻轻一震。
-     * 印章本来就是斜着盖的，倾斜会自动声明；默认自动找一块不压字的地方（从 prefer 附近找起）。
-     * prefer：在目标里的相对位置 [横, 竖]，0–1。
-     * over：确实要盖在字上（例如盖在作废内容上）时写理由，这时不避让，盖在 prefer 处并声明有意压盖。
+     * 印章本来就是斜着盖的，倾斜会自动声明；默认自动找一块不压字、不压图标的地方（从 prefer 附近找起）。
+     * prefer：在目标里的相对位置 [横, 竖]，0–1。目标小、章显得太大时，在 style.css 里改 .cm-stamp 的 font-size，大小按字号走。
+     * 目标小的，章会自动缩小，或骑在边角上让开字。
+     * over：只给“作废、驳回”这类要盖住内容的章用；“通过、已定”的章不要传，观众还要读下面的字。确实要盖在字上时写理由，这时不避让，盖在 prefer 处并声明有意压盖。
      * 返回印章元素
      */
     stamp(target, text, { at = 0, tone = 'bad', tilt = -8, prefer = [0.78, 0.3], iconName = null, over = null, sfx = 'thud', impact = true } = {}) {
@@ -320,11 +457,15 @@
       ref.appendChild(st);
 
       // 印章转过之后的外接框，用来判断压不压字
-      const w = st.offsetWidth;
-      const h = st.offsetHeight;
       const a = Math.abs(tilt) * Math.PI / 180;
-      const bw = w * Math.cos(a) + h * Math.sin(a);
-      const bh = w * Math.sin(a) + h * Math.cos(a);
+      let w, h, bw, bh;
+      const measure = () => {
+        w = st.offsetWidth;
+        h = st.offsetHeight;
+        bw = w * Math.cos(a) + h * Math.sin(a);
+        bh = w * Math.sin(a) + h * Math.cos(a);
+      };
+      measure();
       const W = ref.clientWidth;
       const H = ref.clientHeight;
       const want = { x: W * prefer[0], y: H * prefer[1] };
@@ -333,10 +474,30 @@
       if (over) {
         S.declare(st, 'over', over);
       } else {
+        // 字和图标（对勾、叉）都让开
         const texts = textBoxesIn(ref, st);
+        const rb = ref.getBoundingClientRect();
+        const rk = rb.width / (ref.offsetWidth || rb.width) || 1;
+        ref.querySelectorAll('svg.p-icon, .p-icon').forEach((g) => {
+          const q = g.getBoundingClientRect();
+          if (st.contains(g) || q.width < 1) return;
+          texts.push({ x: (q.left - rb.left) / rk - ref.clientLeft, y: (q.top - rb.top) / rk - ref.clientTop, w: q.width / rk, h: q.height / rk });
+        });
         const free = (cx, cy) => !texts.some((r) => overlap(r, { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh }, 12));
-        const spots = gridSpots(W, H, bw, bh, 20).sort((p, q) => dist(p, want) - dist(q, want));
-        c = spots.find((p) => free(p.x, p.y));
+        const near = (list) => list.sort((p, q) => dist(p, want) - dist(q, want)).find((p) => free(p.x, p.y));
+        c = near(gridSpots(W, H, bw, bh, 20));
+        // 目标小、放不下：先把章缩到 28px 字号再找；还不行就骑在目标的边角上，探出去不到一半
+        if (!c) {
+          const base = parseFloat(getComputedStyle(st).fontSize);
+          if (base > 28) {
+            st.style.fontSize = '28px';
+            st.style.padding = '3px 12px';
+            st.style.borderWidth = '4px';
+            measure();
+            c = near(gridSpots(W, H, bw, bh, 8));
+          }
+          if (!c && getComputedStyle(ref).overflow === 'visible') c = near(gridSpots(W, H, bw, bh, -Math.min(bw, bh) * 0.45));
+        }
         if (!c) {
           console.warn(`[cm] S.stamp「${text}」：目标里找不到不压字的地方，盖在 prefer 处。确实要压字请传 over: '理由'`);
           c = want;
@@ -539,13 +700,14 @@
      * 圈出：像拿笔在纸上圈一下，围着目标画一个椭圆（收笔处略微交叠，像手画的）。
      * 用在“注意这里”的那一个字、一个数字、一个按钮上。pad：圈和目标之间的空隙。
      * width 是镜头层里的线宽，镜头推近时会跟着变粗，推近着用时适当减小。
+     * 目标要先停稳再圈：圈按那时的位置画，不跟着目标走；目标之后要移走或消失，先用 until 把圈收掉。
      * until：到这个时间淡掉。返回圈的 svg 元素
      */
     circle(target, { at = 0, dur = 0.55, tone = 'bad', pad = 10, width = 4, until = null, sfx = 'tick' } = {}) {
       const el = typeof target === 'string' ? S.$(target) : target;
       if (!el) throw new Error('[cm] S.circle 找不到目标：' + target);
       S.read(el, { at, until: at + dur + READ_HOLD, by: 'S.circle' });
-      const r = CM.rectOf(el, S.camera);
+      const r = rectNow(el, S);
       const rx = Math.max(r.w / 2 + pad, 16);
       const ry = Math.max(r.h / 2 + pad * 0.7, 14);
       // 从左上起笔，顺时针多绕 25°；半径从 1.0 渐变到 1.07，收笔压在起笔外侧，不和起笔重合成一个尖角
@@ -568,6 +730,7 @@
       p.setAttribute('stroke-width', width);
       svg.appendChild(p);
       S.camera.appendChild(svg);
+      svg.__cmCircle = { target: el, path: p, cx: r.cx, cy: r.cy }; // 机检核对圈还套在目标上
       S.draw(p, { at, dur, ease: 'power2.inOut' });
       if (until != null) tl.to(svg, { opacity: 0, duration: 0.35, ease: 'power1.inOut' }, until);
       if (sfx) S.cue(at, sfx);
@@ -734,7 +897,7 @@
 
     /**
      * 量表填充：把量表（.cm-gauge，或含有它的元素，例如对话窗口的 'meter'）填到 value（0–1）。
-     * tone：填充颜色（一条量表一个颜色），good / warn / bad / accent。返回填完的时间
+     * tone：填充颜色，good / warn / bad / accent；同一条量表后面换颜色，从那一次的 at 开始变。返回填完的时间
      */
     gauge(target, value, { at = 0, dur = 0.8, tone = null, ease = 'power2.out' } = {}) {
       const el = typeof target === 'string' ? S.$(target) : target;
@@ -745,10 +908,10 @@
         fill = document.createElement('i');
         g.appendChild(fill);
       }
-      if (tone) {
-        g.classList.remove('is-good', 'is-warn', 'is-bad', 'is-accent');
-        g.classList.add('is-' + tone);
-      }
+      // 第一次给的颜色就是量表本来的颜色；之后换颜色按时间变，不影响前面
+      if (!g._tone) { if (tone) g.classList.add('is-' + tone); }
+      else if (tone && tone !== g._tone) tl.to(fill, { backgroundColor: getComputedStyle(document.documentElement).getPropertyValue(`--${tone}`).trim(), duration: Math.min(0.4, dur), ease: 'none' }, at);
+      g._tone = tone || g._tone || 'accent';
       const v = Math.max(0, Math.min(1, value));
       tl.to(fill, { width: v * 100 + '%', duration: dur, ease }, at);
       return at + dur;

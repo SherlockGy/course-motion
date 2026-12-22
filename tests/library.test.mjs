@@ -43,4 +43,18 @@ for (const { name, dir } of projects) {
     await srv.close();
   }
 }
+
+// cm props：列全部道具；带名字打印说明；写错名字时列出有哪些
+{
+  const { spawnSync } = await import('node:child_process');
+  const { readPropDocs } = await import('../engine/cli/lib/library.mjs');
+  const cli = (...a) => spawnSync(process.execPath, [path.join(SKILL_ROOT, 'engine', 'cli', 'cm.mjs'), ...a], { encoding: 'utf8' });
+  const names = Object.keys(readPropDocs().docs).filter((k) => k !== 'part');
+  const list = cli('props');
+  ok('cm props：每个道具都列出来，不列取部位的 part', list.status === 0 && names.every((n) => new RegExp(`^  ${n} `, 'm').test(list.stdout)) && !/^  part /m.test(list.stdout), `${names.length} 个`);
+  const one = cli('props', 'timebar');
+  ok('cm props timebar：有参数、部位、怎么让它变', one.status === 0 && /limit/.test(one.stdout) && /部位：/.test(one.stdout) && /tl\.to\(bar/.test(one.stdout));
+  const bad = cli('props', 'nope');
+  ok('cm props 写错名字：退出码 1，列出有哪些', bad.status === 1 && /没有道具「nope」/.test(bad.stderr) && /timebar/.test(bad.stderr));
+}
 done();

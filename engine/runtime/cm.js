@@ -23,6 +23,7 @@
     holds: [],          // 作者声明的“有意静止”区间：[{start, end, reason}]
     reads: [],          // 必读文字：[{el, scene}]；带 from / to（全片时间）的只在这段时间内必读，by 是谁声明的
     declares: [],       // 作者声明的有意版式：[{scene, kind, reason, target}]
+    closeups: [],       // 特写：[{els, from, to}]，这段时间里被拍的东西伸出画框是正常的（全片时间）
     allows: [],         // 作者写了理由放行的机检提醒：[{code, el, target, from, to, reason, scene}]，from / to 是全片时间（null 表示整段）
     videos: [],         // 场景内嵌视频（录屏素材）：[{el, start, offset}]
     duration: 0,
@@ -163,19 +164,21 @@
     pointed_too_small: { tier: 'must', what: '被动作指着的字小于 28px' },
     text_under_subtitle: { tier: 'must', what: '界面字被字幕条压住' },
     text_in_subtitle_band: { tier: 'must', what: '字压到底部字幕带' },
-    link_detached: { tier: 'must', what: '连线、提示气泡的线头脱开' },
+    link_detached: { tier: 'must', what: '连线、提示气泡的线头脱开，圈没套住目标' },
     line_end_offset: { tier: 'must', what: '线头的圆点没对准线头' },
-    text_dense: { tier: 'may', scope: 'time', what: '同屏字太多', eg: '满屏条款，要表达“多到看不完”' },
+    text_dense: { tier: 'may', scope: 'time', what: '同屏字太多：要读的字超过 40 个，或界面小字超过 160 个', eg: '满屏条款，要表达“多到看不完”' },
     opening_empty: { tier: 'may', scope: 'time', what: '开头 1.5 秒画面空', eg: '先空着，从一片空白里浮现' },
     composition_offset: { tier: 'may', scope: 'time', what: '内容挤在上部或沉在下部', eg: '有意留大片空白' },
-    sfx_dense: { tier: 'may', scope: 'time', what: '1 秒内音效太多', eg: '消息轰炸，提示音一个接一个' },
-    static_span: { tier: 'may', scope: 'time', via: 'hold', what: '画面长时间不动', eg: '结果刚出来，停一下让观众看清（理由写停在哪个结果上）' },
-    text_too_brief: { tier: 'may', scope: 'element', what: '字停留太短，读不完', eg: '消息一闪而过，表达“来不及看”' },
+    sfx_dense: { tier: 'may', scope: 'time', what: '1 秒内音效超过 5 个', eg: '消息轰炸，提示音一个接一个' },
+    static_span: { tier: 'may', scope: 'time', via: 'hold', what: '画面长时间不动：完全不动超过 2.5 秒，或几乎不变超过 5 秒', eg: '结果刚出来，停一下让观众看清（理由写停在哪个结果上）' },
+    text_too_brief: { tier: 'may', scope: 'element', what: '字停留太短，读不完：按每秒 5 个字再加 0.5 秒算', eg: '消息一闪而过，表达“来不及看”' },
     text_distorted: { tier: 'may', scope: 'element', what: '字被压扁或拉长', eg: '字被挤扁，本身就是比喻' },
     text_on_edge: { tier: 'may', scope: 'element', what: '字骑在边线上', eg: '字压在边界线上，表达“越界”' },
     line_sharp_turn: { tier: 'may', scope: 'element', what: '手画的线拐出锐角', eg: '数据折线图的尖峰' },
     text_out_of_frame: { tier: 'may', scope: 'element', via: 'bleed', what: '字被画框切掉', eg: '巨大的字冲出画面' },
     element_cut: { tier: 'may', scope: 'element', via: 'bleed', what: '卡片半截出画', eg: '文档伸出画框，暗示很长' },
+    box_under_subtitle: { tier: 'may', scope: 'element', what: '卡片、面板的下半截被字幕条压住', eg: '整面墙铺到画面底，字幕本来就在它上面' },
+    face_covered: { tier: 'may', scope: 'element', what: '人物的脸被卡片、标签挡住', eg: '文件堆到把人埋住，表达“忙不过来”' },
     text_covered: { tier: 'may', scope: 'element', via: 'over', what: '字被别的东西压住', eg: '印章盖在作废内容上' },
     text_on_text: { tier: 'may', scope: 'element', via: 'over', what: '字叠在字上', eg: '有意叠成一团，表达混乱' },
     label_overlap: { tier: 'may', scope: 'element', via: 'over', what: '徽章、印章压到标签的字', eg: '印章盖在作废的单据上' },
@@ -388,6 +391,7 @@
        *   'tilt'  有意倾斜：印章、吊牌这类现实中本来斜或会晃的物件
        *   'over'  有意压住文字：印章盖在作废内容上、光标停在按钮上
        *   'bleed' 有意伸出画框：例如暗示内容很长的文档
+       * 声明后整部片子都算数，不能只管一句。推近时切到的，改用 S.closeup，不用声明
        */
       declare(sel, kind, reason) {
         if (!DECLARE_KINDS[kind]) throw new Error(`[cm] S.declare 的类型只能是 ${Object.keys(DECLARE_KINDS).join(' / ')}，收到：${kind}`);
@@ -469,7 +473,8 @@
         return at + s.duration;
       },
 
-      // 镜头：推到某元素/某点。scale 为放大倍数，at 为本地时间
+      // 镜头：推到某元素/某点。scale 为放大倍数，at 为本地时间。
+      // 目标落在整个画面的正中（纵向 540）；dx / dy 是再挪多少像素，dy 给负数往上让开字幕带。只想看清一处，用 S.closeup
       focus(target, { scale = 1.6, at = 0, dur = 1.1, ease = 'power3.inOut', dx = 0, dy = 0, sfx = null } = {}) {
         let cx, cy;
         if (target && typeof target === 'object' && 'x' in target && !(target instanceof Element)) {
@@ -535,7 +540,8 @@
 
       /**
        * 入场：fromTo 的安全写法。出场前元素保持在 fromVars 状态（场景 0 秒自动补上），
-       * 不会因为构建时提前渲染而影响同一元素上的其他动画。手写延迟出场时优先用它
+       * 不会因为构建时提前渲染而影响同一元素上的其他动画。手写延迟出场时优先用它。
+       * 出场前藏东西用 opacity: 0；样式里写了 visibility: hidden 的，只改 opacity 显示不出来
        */
       enter(sel, fromVars, toVars, at = 0) {
         const els = S.$$(sel);
