@@ -396,7 +396,10 @@ async function main() {
       const vr = await voiceReport(info.beats, dir);
       const d = info.beatDefaults;
       console.log(`总时长 ${info.duration.toFixed(2)} 秒`);
-      console.log(`节拍默认值（beats.json 没写时）：开头留白 lead ${d.lead} 秒、句间隔 gap ${d.gap} 秒、结尾留白 tail ${d.tail} 秒；没写 dur 时按每秒 ${d.cps} 字估算，最短 ${d.minDur} 秒`);
+      // 打印这部片子实际用的值；beats.json 没写的那几项用默认值，标出来
+      const own = JSON.parse(fs.readFileSync(path.join(dir, 'beats.json'), 'utf8'));
+      const val = (k) => `${k} ${own[k] ?? d[k]} 秒${own[k] == null ? '（默认）' : ''}`;
+      console.log(`开头留白 ${val('lead')}、句间隔 ${val('gap')}、结尾留白 ${val('tail')}，在 beats.json 里改；没写 dur 的句子按每秒 ${d.cps} 字估算，最短 ${d.minDur} 秒`);
       console.log('\n台词：');
       info.beats.forEach((b) => {
         const v = vr.find((x) => x.id === b.id);

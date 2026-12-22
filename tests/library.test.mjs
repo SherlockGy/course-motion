@@ -54,6 +54,10 @@ for (const { name, dir } of projects) {
   ok('cm props：每个道具都列出来，不列取部位的 part', list.status === 0 && names.every((n) => new RegExp(`^  ${n} `, 'm').test(list.stdout)) && !/^  part /m.test(list.stdout), `${names.length} 个`);
   const one = cli('props', 'timebar');
   ok('cm props timebar：有参数、部位、怎么让它变', one.status === 0 && /limit/.test(one.stdout) && /部位：/.test(one.stdout) && /tl\.to\(bar/.test(one.stdout));
+  const none = cli('lib', '--q', '没有这种说法');
+  ok('cm lib --q 没命中：把库里条目都列出来', /没有命中/.test(none.stdout) && /pick-from-many/.test(none.stdout) && /fill-blanks/.test(none.stdout));
+  const two = cli('lib', '--q', '没有这种说法 改写');
+  ok('cm lib --q 写几个词：命中一个就算', /fill-blanks/.test(two.stdout) && !/没有命中/.test(two.stdout));
   const bad = cli('props', 'nope');
   const sigs = names.filter((n) => !/参数（等号后面是默认值）：\{ (.*, )?[xyw]( = \d+)?[, ]/.test(cli('props', n).stdout));
   ok('cm props <名字>：每个道具都打印参数和默认值', sigs.length === 0, sigs.join('、'));

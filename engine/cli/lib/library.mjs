@@ -81,7 +81,9 @@ export function filterLibrary(items, { kind, shape, carrier, q } = {}) {
     }
     if (q) {
       const hay = [it.id, it.title, it.idea, it.tone, ...arr(it.signals), ...arr(it.fits), ...arr(it.shapes)].join(' ');
-      if (!hay.includes(q)) return false;
+      // 空格、顿号、逗号隔开的几个词，命中一个就算
+      const words = String(q).split(/[\s,，、]+/).filter(Boolean);
+      if (words.length && !words.some((w) => hay.includes(w))) return false;
     }
     return true;
   });
@@ -101,7 +103,9 @@ export function printList(items, filters) {
     console.log(`载体词：${uniq('carriers').map((c) => carrierLabel(c, names)).join('、')}（--carrier 写道具名或中文名都行，例如 --carrier 对话窗口；写“任意载体”的，按任何载体筛都会列出）\n`);
   }
   if (!shown.length) {
-    console.log('没有命中。去掉一个筛选条件再试，或用 --q 换个说法；都没有就走“原创”：用动作自己搭（标本只当启发）');
+    // 库不大：直接把全部条目各一行列出来，不用一个词一个词地试
+    console.log('没有命中。库里一共就这些，按演法挑，不看题材（换载体也能用）；都不合适就走“原创”：用动作自己搭');
+    for (const it of items) console.log(`  ${it.id.padEnd(20)} ${it.title}`);
     return;
   }
   const names = carrierNames();
